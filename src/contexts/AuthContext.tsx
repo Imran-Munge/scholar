@@ -88,16 +88,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (typeof meta.picture === 'string' && meta.picture) ||
         null;
 
-      await supabase.from('profiles').upsert(
-        {
-          id: authUser.id,
-          name: rawName,
-          username: fallbackUsername,
-          email: authUser.email || `${authUser.id}@oauth.local`,
-          avatar_url: avatarUrl,
-        },
-        { onConflict: 'id' },
-      );
+      try {
+        await supabase.from('profiles').upsert(
+          {
+            id: authUser.id,
+            name: rawName,
+            username: fallbackUsername,
+            email: authUser.email || `${authUser.id}@oauth.local`,
+            avatar_url: avatarUrl,
+          },
+          { onConflict: 'id' },
+        );
+      } catch (err) {
+        console.error('Error creating fallback profile:', err);
+      }
 
       return await fetchProfile(authUser.id);
     },
@@ -123,38 +127,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     supabase.auth
       .getSession()
-      .then(async ({ data }) => {
+      .then(({ data }) => {
         if (!mounted) return;
         setSession(data.session);
         setUser(data.session?.user ?? null);
-        if (data.session?.user) {
-          const prof = await ensureOAuthProfile(data.session.user);
-          if (mounted) setProfile(prof);
-        }
-        if (mounted) setLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error('Error restoring auth session:', err);
+      })
+      .finally(() => {
         if (mounted) setLoading(false);
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+    // Keep onAuthStateChange synchronous to avoid Supabase auth lock deadlocks under React 19 StrictMode.
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      if (nextSession?.user) {
-        const prof = await ensureOAuthProfile(nextSession.user);
-        if (mounted) setProfile(prof);
-      } else {
-        setProfile(null);
+      try {
+        setSession(nextSession);
+        setUser(nextSession?.user ?? null);
+        if (!nextSession?.user) {
+          setProfile(null);
+        }
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [ensureOAuthProfile]);
+  }, []);
+
+  // Fetch or provision profile outside the auth lock whenever the authenticated user changes.
+  useEffect(() => {
+    if (!supabase || !user?.id) {
+      setProfile(null);
+      return;
+    }
+
+    let active = true;
+    ensureOAuthProfile(user)
+      .then((prof) => {
+        if (active) setProfile(prof);
+      })
+      .catch((err) => {
+        console.error('Error loading user profile:', err);
+        if (active) setProfile(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ensureOAuthProfile, user]);
 
   const signUp = async (payload: SignupPayload): Promise<{ needsEmailVerification: boolean }> => {
     if (!supabase) {
@@ -189,8 +214,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (error) throw new Error(error.message);
 
-    // If session is active immediately, ensure profile row exists in PostgreSQL
+    // If session is active immediately, update auth state and ensure profile row exists in PostgreSQL
     if (data.user && data.session) {
+      setSession(data.session);
+      setUser(data.user);
       const { error: upsertError } = await supabase.from('profiles').upsert(
         {
           id: data.user.id,
@@ -236,6 +263,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message);
+    setSession(data.session ?? null);
+    setUser(data.user ?? null);
     if (data.user) {
       const prof = await ensureOAuthProfile(data.user);
       setProfile(prof);
