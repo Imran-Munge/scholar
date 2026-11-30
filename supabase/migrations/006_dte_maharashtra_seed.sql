@@ -45,14 +45,21 @@ where b.code not in ('ADM', 'AERO', 'AGRI', 'AMD', 'ARCH', 'AID', 'AA', 'AI', 'A
 update public.branches set is_active = false where code not in ('ADM', 'AERO', 'AGRI', 'AMD', 'ARCH', 'AID', 'AA', 'AI', 'AIML', 'AR', 'AE', 'BAMBOO', 'CHE', 'CEE', 'CRE', 'CE', 'CCBD', 'CO', 'COIOT', 'CS', 'CSE', 'CSIT', 'CST', 'CM', 'CT', 'DS', 'DE', 'DDGM', 'EEPS', 'EEE', 'EE', 'EPS', 'ECE', 'TE', 'EJ', 'ET', 'FCT', 'FT', 'IE', 'IF', 'IC', 'IS', 'ID', 'IDD', 'LGFT', 'LT', 'MFT', 'ME', 'MK', 'MU', 'MLT', 'MT', 'MMS', 'MN', 'OPT', 'PKT', 'PC', 'PPE', 'PL', 'PT', 'PRT', 'PE', 'RT', 'TC', 'TXE', 'TM', 'TT', 'TRV');
 
 -- 2. Official Boards (starting with MSBTE for Maharashtra DTE Diploma / Polytechnic)
+alter table public.branches drop constraint if exists branches_name_key;
+
 insert into public.boards (name, code, state, country, is_active) values
-  ('Maharashtra State Board of Technical Education', 'MSBTE', 'Maharashtra', 'India', true),
-  ('Autonomous Polytechnic (Maharashtra DTE)', 'AUTONOMOUS', 'Maharashtra', 'India', true)
+  ('Maharashtra State Board of Technical Education', 'MSBTE', 'Maharashtra', 'India', true)
 on conflict (code) do update
   set name = excluded.name,
       state = excluded.state,
       country = excluded.country,
       is_active = true;
+
+-- Deactivate empty placeholder AUTONOMOUS board unless colleges are explicitly assigned to it
+update public.boards b
+set is_active = false
+where b.code = 'AUTONOMOUS'
+  and not exists (select 1 from public.colleges c where c.board_id = b.id);
 
 -- 3. Diploma Years & Semesters
 insert into public.diploma_years (name, year_number, duration_label, is_lateral_entry, is_active) values

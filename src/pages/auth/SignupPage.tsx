@@ -88,13 +88,12 @@ export function SignupPage() {
   const yearId = watch('year_id');
   const semesterId = watch('semester_id');
 
-  // Default Board to MSBTE once on initial load when boards exist
+  // Auto-select board on initial load when only one active board exists
   const [boardInitialized, setBoardInitialized] = useState(false);
   useEffect(() => {
     if (!boardInitialized && boards.length > 0) {
-      const msbte = boards.find((b) => b.code === 'MSBTE') || boards[0];
-      if (msbte && !boardId) {
-        setValue('board_id', msbte.id);
+      if (boards.length === 1 && !boardId) {
+        setValue('board_id', boards[0].id);
       }
       setBoardInitialized(true);
     }
@@ -190,7 +189,7 @@ export function SignupPage() {
   return (
     <AuthLayout
       title="Create your academic profile"
-      subtitle="Join your Maharashtra DTE diploma peers, access curated notes, and connect with verified mentors."
+      subtitle="Join your peers, access curated notes, and connect with verified mentors."
     >
       <div className="space-y-4">
         {serverError && <NoticeBanner tone="error" message={serverError} />}
@@ -199,14 +198,14 @@ export function SignupPage() {
           <NoticeBanner
             tone="error"
             title="Unable to load college & course lists"
-            message={`${refError}. Ensure migrations 001–006 have been executed in Supabase SQL Editor.`}
+            message={`${refError}. Ensure database migrations 001–006 have been executed in Supabase SQL Editor.`}
           />
         )}
         {showEmptySeedNotice && (
           <NoticeBanner
             tone="info"
             title="Academic reference data not seeded yet"
-            message="Run supabase/migrations/005_learning_hub_audit_and_dte_schema.sql and 006_dte_maharashtra_seed.sql in your Supabase SQL Editor to populate the 467 Maharashtra DTE colleges and 68 courses."
+            message="Run supabase/migrations/005_learning_hub_audit_and_dte_schema.sql and 006_dte_maharashtra_seed.sql in your Supabase SQL Editor to populate boards, colleges, courses, years, and semesters."
           />
         )}
 
@@ -293,14 +292,16 @@ export function SignupPage() {
                 setValue('board_id', e.target.value, { shouldValidate: true });
                 setValue('college_id', '', { shouldValidate: false });
                 setValue('course_id', '', { shouldValidate: false });
+                setValue('year_id', '', { shouldValidate: false });
+                setValue('semester_id', '', { shouldValidate: false });
               }}
             >
               <option value="">
                 {refLoading
                   ? 'Loading boards...'
                   : boards.length === 0
-                    ? 'All Boards (MSBTE / Autonomous)'
-                    : 'All Boards / Select board'}
+                    ? 'No boards loaded — configure Supabase & run seed SQL'
+                    : 'Select board'}
               </option>
               {boards.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -315,11 +316,13 @@ export function SignupPage() {
             <Label htmlFor="college_id">College / Polytechnic</Label>
             <SearchableCombobox
               id="college_id"
-              disabled={refLoading}
+              disabled={refLoading || (boards.length > 0 && !boardId)}
               value={collegeId}
               onValueChange={(nextCollegeId) => {
                 setValue('college_id', nextCollegeId, { shouldValidate: true });
                 setValue('course_id', '', { shouldValidate: false });
+                setValue('year_id', '', { shouldValidate: false });
+                setValue('semester_id', '', { shouldValidate: false });
                 if (!boardId && nextCollegeId) {
                   const picked = colleges.find((c) => c.id === nextCollegeId);
                   if (picked?.board_id) {
@@ -331,15 +334,17 @@ export function SignupPage() {
               placeholder={
                 refLoading
                   ? 'Loading colleges...'
-                  : collegeOptions.length === 0
-                    ? 'No colleges loaded — configure Supabase & run seed SQL'
-                    : 'Search by college name, city, district, or DTE code...'
+                  : boards.length > 0 && !boardId
+                    ? 'Select board first'
+                    : collegeOptions.length === 0
+                      ? 'No colleges loaded — configure Supabase & run seed SQL'
+                      : 'Search by college name, city, district, or code...'
               }
               searchPlaceholder="Search institute name, city, district, or code..."
               emptyMessage={
                 colleges.length === 0
                   ? 'No colleges found. Configure Supabase and run seed SQL.'
-                  : 'No matching DTE institute found.'
+                  : 'No matching institute found.'
               }
             />
             <FormFieldError message={errors.college_id?.message} />
@@ -351,9 +356,11 @@ export function SignupPage() {
               id="course_id"
               disabled={refLoading || !collegeId}
               value={courseId}
-              onValueChange={(nextCourseId) =>
-                setValue('course_id', nextCourseId, { shouldValidate: true })
-              }
+              onValueChange={(nextCourseId) => {
+                setValue('course_id', nextCourseId, { shouldValidate: true });
+                setValue('year_id', '', { shouldValidate: false });
+                setValue('semester_id', '', { shouldValidate: false });
+              }}
               options={courseOptions}
               placeholder={
                 !collegeId
@@ -362,7 +369,7 @@ export function SignupPage() {
                     ? 'No active courses mapped'
                     : 'Select course offered by your college...'
               }
-              searchPlaceholder="Search course name or code (e.g. CO, ME, CE)..."
+              searchPlaceholder="Search course name or code..."
               emptyMessage="No matching course offered at this institute."
             />
             <FormFieldError message={errors.course_id?.message} />
@@ -373,14 +380,16 @@ export function SignupPage() {
               <Label htmlFor="year_id">Academic Year</Label>
               <NativeSelect
                 id="year_id"
-                disabled={refLoading}
+                disabled={refLoading || !courseId}
                 value={yearId}
                 onChange={(e) => {
                   setValue('year_id', e.target.value, { shouldValidate: true });
                   setValue('semester_id', '', { shouldValidate: false });
                 }}
               >
-                <option value="">{refLoading ? 'Loading years...' : 'Select year'}</option>
+                <option value="">
+                  {refLoading ? 'Loading years...' : !courseId ? 'Select course first' : 'Select year'}
+                </option>
                 {diplomaYears.map((y) => (
                   <option key={y.id} value={y.id}>
                     {y.name}

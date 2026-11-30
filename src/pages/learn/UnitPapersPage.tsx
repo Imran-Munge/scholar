@@ -546,7 +546,7 @@ export function UnitPapersPage() {
           <option value="">All Semesters</option>
           {filterSemesters.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {s.name || s.label}
             </option>
           ))}
         </NativeSelect>
@@ -638,7 +638,7 @@ export function UnitPapersPage() {
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <p className="text-xs text-neutral-500">
-                      {[up.branches?.code, up.semesters?.label, up.boards?.code]
+                      {[up.branches?.code, up.semesters?.name || up.semesters?.label, up.boards?.code]
                         .filter(Boolean)
                         .join(' · ') || 'Module Assessment'}
                     </p>
@@ -716,6 +716,8 @@ export function UnitPapersPage() {
                     form.setValue('board_id', e.target.value);
                     form.setValue('college_id', '');
                     form.setValue('branch_id', '');
+                    setModalYearId('');
+                    form.setValue('semester_id', '');
                     form.setValue('subject_id', '');
                   }}
                 >
@@ -796,7 +798,7 @@ export function UnitPapersPage() {
                   <option value="">Any Semester</option>
                   {modalSemesters.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}
+                      {s.name || s.label}
                     </option>
                   ))}
                 </NativeSelect>

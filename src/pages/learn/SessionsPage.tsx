@@ -522,7 +522,7 @@ export function SessionsPage() {
           <option value="">All Semesters</option>
           {filterSemesters.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {s.name || s.label}
             </option>
           ))}
         </NativeSelect>
@@ -604,7 +604,7 @@ export function SessionsPage() {
                         {[
                           sess.subjects ? `${sess.subjects.code} · ${sess.subjects.name}` : null,
                           sess.branches?.code,
-                          sess.semesters?.label,
+                          sess.semesters?.name || sess.semesters?.label,
                         ]
                           .filter(Boolean)
                           .join(' · ') || 'Open to all courses'}
@@ -781,7 +781,7 @@ export function SessionsPage() {
                     <option value="">All Semesters</option>
                     {modalSemesters.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.label}
+                        {s.name || s.label}
                       </option>
                     ))}
                   </NativeSelect>

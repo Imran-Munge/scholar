@@ -578,7 +578,7 @@ export function PreviousYearPapersPage() {
           <option value="">All Semesters</option>
           {filterSemesters.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {s.name || s.label}
             </option>
           ))}
         </NativeSelect>
@@ -661,7 +661,7 @@ export function PreviousYearPapersPage() {
                       {[
                         qp.boards?.code,
                         qp.branches?.code,
-                        qp.semesters?.label,
+                        qp.semesters?.name || qp.semesters?.label,
                         qp.colleges?.short_name || qp.colleges?.name,
                       ]
                         .filter(Boolean)
@@ -750,6 +750,8 @@ export function PreviousYearPapersPage() {
                     form.setValue('board_id', e.target.value);
                     form.setValue('college_id', '');
                     form.setValue('branch_id', '');
+                    setModalYearId('');
+                    form.setValue('semester_id', '');
                     form.setValue('subject_id', '');
                   }}
                 >
@@ -830,7 +832,7 @@ export function PreviousYearPapersPage() {
                   <option value="">Any Semester</option>
                   {modalSemesters.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}
+                      {s.name || s.label}
                     </option>
                   ))}
                 </NativeSelect>

@@ -42,7 +42,7 @@ export function AdminAcademicManager() {
   const [editingBoard, setEditingBoard] = useState<Board | null>(null);
   const [boardName, setBoardName] = useState('');
   const [boardCode, setBoardCode] = useState('');
-  const [boardState, setBoardState] = useState('Maharashtra');
+  const [boardState, setBoardState] = useState('');
   const [boardCountry, setBoardCountry] = useState('India');
 
   // Colleges form state
@@ -52,7 +52,7 @@ export function AdminAcademicManager() {
   const [collegeName, setCollegeName] = useState('');
   const [collegeCity, setCollegeCity] = useState('');
   const [collegeDistrict, setCollegeDistrict] = useState('');
-  const [collegeState, setCollegeState] = useState('Maharashtra');
+  const [collegeState, setCollegeState] = useState('');
   const [collegeType, setCollegeType] = useState('Government');
 
   // Courses form state
@@ -200,12 +200,12 @@ export function AdminAcademicManager() {
     setStatusMsg(null);
     try {
       const payload = {
-        board_id: collegeBoardId || boards.find((b) => b.code === 'MSBTE')?.id || null,
+        board_id: collegeBoardId || boards[0]?.id || null,
         code: collegeCode.trim() || null,
         name: collegeName.trim(),
         city: collegeCity.trim() || null,
         district: collegeDistrict.trim() || null,
-        state: collegeState.trim() || 'Maharashtra',
+        state: collegeState.trim() || null,
         type: collegeType.trim() || null,
       };
       if (editingCollege) {
@@ -380,7 +380,7 @@ export function AdminAcademicManager() {
     setStatusMsg(null);
     try {
       const payload = {
-        board_id: subBoardId || boards.find((b) => b.code === 'MSBTE')?.id || null,
+        board_id: subBoardId || boards[0]?.id || null,
         branch_id: subCourseId || null,
         semester_id: subSemesterId || null,
         code: subCode.trim().toUpperCase(),
@@ -456,16 +456,16 @@ export function AdminAcademicManager() {
               <form onSubmit={handleSaveBoard} className="space-y-3">
                 <div className="space-y-1">
                   <Label>Board Name</Label>
-                  <Input value={boardName} onChange={(e) => setBoardName(e.target.value)} placeholder="Maharashtra State Board of Technical Education" required />
+                  <Input value={boardName} onChange={(e) => setBoardName(e.target.value)} placeholder="State Board of Technical Education" required />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label>Code</Label>
-                    <Input value={boardCode} onChange={(e) => setBoardCode(e.target.value)} placeholder="MSBTE" required />
+                    <Input value={boardCode} onChange={(e) => setBoardCode(e.target.value)} placeholder="Board code" required />
                   </div>
                   <div className="space-y-1">
                     <Label>State</Label>
-                    <Input value={boardState} onChange={(e) => setBoardState(e.target.value)} placeholder="Maharashtra" />
+                    <Input value={boardState} onChange={(e) => setBoardState(e.target.value)} placeholder="State / Region" />
                   </div>
                 </div>
                 <div className="space-y-1">
@@ -545,7 +545,7 @@ export function AdminAcademicManager() {
                 <div className="space-y-1">
                   <Label>Board</Label>
                   <NativeSelect value={collegeBoardId} onChange={(e) => setCollegeBoardId(e.target.value)}>
-                    <option value="">Default (MSBTE)</option>
+                    <option value="">Select board...</option>
                     {boards.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.code} — {b.name}
@@ -555,8 +555,8 @@ export function AdminAcademicManager() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label>DTE Code</Label>
-                    <Input value={collegeCode} onChange={(e) => setCollegeCode(e.target.value)} placeholder="06006" />
+                    <Label>Institute Code</Label>
+                    <Input value={collegeCode} onChange={(e) => setCollegeCode(e.target.value)} placeholder="Institute code" />
                   </div>
                   <div className="space-y-1">
                     <Label>Type</Label>
@@ -573,21 +573,21 @@ export function AdminAcademicManager() {
                 </div>
                 <div className="space-y-1">
                   <Label>Institute Name</Label>
-                  <Input value={collegeName} onChange={(e) => setCollegeName(e.target.value)} placeholder="Government Polytechnic, Pune" required />
+                  <Input value={collegeName} onChange={(e) => setCollegeName(e.target.value)} placeholder="Institute name" required />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label>City / Taluka</Label>
-                    <Input value={collegeCity} onChange={(e) => setCollegeCity(e.target.value)} placeholder="Pune" />
+                    <Input value={collegeCity} onChange={(e) => setCollegeCity(e.target.value)} placeholder="City" />
                   </div>
                   <div className="space-y-1">
                     <Label>District</Label>
-                    <Input value={collegeDistrict} onChange={(e) => setCollegeDistrict(e.target.value)} placeholder="Pune" />
+                    <Input value={collegeDistrict} onChange={(e) => setCollegeDistrict(e.target.value)} placeholder="District" />
                   </div>
                 </div>
                 <div className="space-y-1">
                   <Label>State</Label>
-                  <Input value={collegeState} onChange={(e) => setCollegeState(e.target.value)} placeholder="Maharashtra" />
+                  <Input value={collegeState} onChange={(e) => setCollegeState(e.target.value)} placeholder="State" />
                 </div>
                 <div className="flex gap-2">
                   <Button type="submit" size="sm" disabled={saving}>
@@ -654,7 +654,7 @@ export function AdminAcademicManager() {
                         setCollegeName(c.name);
                         setCollegeCity(c.city || '');
                         setCollegeDistrict(c.district || '');
-                        setCollegeState(c.state || 'Maharashtra');
+                        setCollegeState(c.state || '');
                         setCollegeType(c.type || 'Government');
                       }}
                       className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950 cursor-pointer"
@@ -1025,14 +1025,14 @@ export function AdminAcademicManager() {
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">{editingSubject ? 'Edit subject' : 'Add official subject'}</CardTitle>
-              <CardDescription>Link verified MSBTE / DTE syllabus subjects to Board, Course, and Semester.</CardDescription>
+              <CardDescription>Link verified syllabus subjects to Board, Course, and Semester.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSaveSubject} className="space-y-3">
                 <div className="space-y-1">
                   <Label>Board</Label>
                   <NativeSelect value={subBoardId} onChange={(e) => setSubBoardId(e.target.value)}>
-                    <option value="">Default (MSBTE)</option>
+                    <option value="">Select board...</option>
                     {boards.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.code} — {b.name}
@@ -1097,7 +1097,7 @@ export function AdminAcademicManager() {
             <CardContent className="divide-y divide-neutral-100">
               {subjects.length === 0 ? (
                 <p className="text-xs text-neutral-500 py-4">
-                  No official subjects seeded yet. Add verified MSBTE syllabus subjects using the form on the left.
+                  No official subjects seeded yet. Add verified syllabus subjects using the form on the left.
                 </p>
               ) : (
                 subjects.map((sub) => (

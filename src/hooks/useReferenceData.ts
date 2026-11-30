@@ -49,6 +49,9 @@ async function fetchAllRows<T>(
 
   while (true) {
     let query = supabase.from(table).select(selectExpr).order(orderCol, { ascending: true });
+    if (orderCol !== 'id') {
+      query = query.order('id', { ascending: true });
+    }
     if (onlyActive) {
       query = query.eq('is_active', true);
     }
@@ -167,19 +170,24 @@ export function useReferenceData(options?: UseReferenceDataOptions): ReferenceDa
 
       // If diploma_years table isn't migrated yet, derive year buckets from semester numbers
       if (yearRes.rows.length > 0) {
-        setDiplomaYears(yearRes.rows);
-        setSemesters(semRes.rows);
-      } else {
+        setDiplomaYears([...yearRes.rows].sort((a, b) => a.year_number - b.year_number));
+        setSemesters([...semRes.rows].sort((a, b) => a.number - b.number));
+      } else if (semRes.rows.length > 0) {
         const syntheticYears = buildFallbackDiplomaYears();
         setDiplomaYears(syntheticYears);
         setSemesters(
-          semRes.rows.map((sem) => {
-            if (sem.year_id) return sem;
-            const yrNum = Math.min(3, Math.max(1, Math.ceil(sem.number / 2)));
-            const matchedYear = syntheticYears.find((y) => y.year_number === yrNum);
-            return { ...sem, year_id: matchedYear?.id ?? null };
-          }),
+          [...semRes.rows]
+            .sort((a, b) => a.number - b.number)
+            .map((sem) => {
+              if (sem.year_id) return sem;
+              const yrNum = Math.min(3, Math.max(1, Math.ceil(sem.number / 2)));
+              const matchedYear = syntheticYears.find((y) => y.year_number === yrNum);
+              return { ...sem, year_id: matchedYear?.id ?? null };
+            }),
         );
+      } else {
+        setDiplomaYears([]);
+        setSemesters([]);
       }
 
       setSubjects(subRes.rows);
@@ -214,15 +222,9 @@ export function useReferenceData(options?: UseReferenceDataOptions): ReferenceDa
   const getCollegesForBoard = useCallback(
     (boardId?: string | null) => {
       if (!boardId) return colleges;
-      const selectedBoard = boards.find((b) => b.id === boardId);
-      if (selectedBoard?.code === 'AUTONOMOUS') {
-        return colleges.filter(
-          (c) => c.board_id === boardId || (c.type || '').toLowerCase().includes('autonomous'),
-        );
-      }
       return colleges.filter((c) => !c.board_id || c.board_id === boardId);
     },
-    [boards, colleges],
+    [colleges],
   );
 
   const getCoursesForCollege = useCallback(

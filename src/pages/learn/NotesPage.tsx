@@ -789,7 +789,7 @@ export function NotesPage() {
           <option value="">All Semesters</option>
           {filterSemesters.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {s.name || s.label}
             </option>
           ))}
         </NativeSelect>
@@ -909,7 +909,7 @@ export function NotesPage() {
                         note.colleges?.short_name || note.colleges?.name,
                         note.boards?.code,
                         note.branches?.code,
-                        note.semesters?.label,
+                        note.semesters?.name || note.semesters?.label,
                       ]
                         .filter(Boolean)
                         .join(' · ') || 'General Curriculum'}
@@ -1028,6 +1028,8 @@ export function NotesPage() {
                     form.setValue('board_id', nextBoard);
                     form.setValue('college_id', '');
                     form.setValue('branch_id', '');
+                    setModalYearId('');
+                    form.setValue('semester_id', '');
                     form.setValue('subject_id', '');
                   }}
                 >
@@ -1108,7 +1110,7 @@ export function NotesPage() {
                   <option value="">Any Semester</option>
                   {modalSemesters.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}
+                      {s.name || s.label}
                     </option>
                   ))}
                 </NativeSelect>

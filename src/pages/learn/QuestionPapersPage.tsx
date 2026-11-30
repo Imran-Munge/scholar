@@ -602,7 +602,7 @@ export function QuestionPapersPage() {
           <option value="">All Semesters</option>
           {filterSemesters.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {s.name || s.label}
             </option>
           ))}
         </NativeSelect>
@@ -728,7 +728,7 @@ export function QuestionPapersPage() {
                         qp.boards?.code,
                         qp.colleges?.short_name || qp.colleges?.name,
                         qp.branches?.code,
-                        qp.semesters?.label,
+                        qp.semesters?.name || qp.semesters?.label,
                         qp.unit_number ? `Unit ${qp.unit_number}` : null,
                       ]
                         .filter(Boolean)
@@ -811,6 +811,8 @@ export function QuestionPapersPage() {
                     form.setValue('board_id', e.target.value);
                     form.setValue('college_id', '');
                     form.setValue('branch_id', '');
+                    setModalYearId('');
+                    form.setValue('semester_id', '');
                     form.setValue('subject_id', '');
                   }}
                 >
@@ -891,7 +893,7 @@ export function QuestionPapersPage() {
                   <option value="">Any Semester</option>
                   {modalSemesters.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}
+                      {s.name || s.label}
                     </option>
                   ))}
                 </NativeSelect>

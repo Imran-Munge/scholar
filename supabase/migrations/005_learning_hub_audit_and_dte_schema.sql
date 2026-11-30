@@ -317,6 +317,8 @@ alter table public.branches
   add column if not exists category text,
   add column if not exists is_active boolean not null default true;
 
+alter table public.branches drop constraint if exists branches_name_key;
+
 alter table public.branches
   alter column degree_type set default 'Diploma';
 

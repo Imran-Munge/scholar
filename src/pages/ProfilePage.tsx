@@ -40,11 +40,17 @@ import { Label } from '@/src/components/ui/label';
 import { NativeSelect } from '@/src/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
+
 export function ProfilePage() {
   const { user, profile, refreshProfile } = useAuth();
   const {
     boards,
+    colleges,
     diplomaYears,
+    semesters,
+    loading: refLoading,
     getCollegesForBoard,
     getCoursesForCollege,
     getSemestersForYear,
@@ -132,23 +138,53 @@ export function ProfilePage() {
     void loadProfileData();
   }, [loadProfileData]);
 
+  const resolvedBoardId =
+    profile?.board_id ||
+    profile?.colleges?.board_id ||
+    colleges.find((c) => c.id === profile?.college_id)?.board_id ||
+    (boards.length === 1 ? boards[0].id : '');
+
+  const resolvedYearId =
+    profile?.year_id ||
+    profile?.semesters?.year_id ||
+    semesters.find((s) => s.id === profile?.semester_id)?.year_id ||
+    '';
+
   const profileForm = useForm<z.infer<typeof profileUpdateSchema>>({
     resolver: zodResolver(profileUpdateSchema) as never,
-    values: {
-      name: profile?.name || '',
-      username: profile?.username || '',
-      headline: profile?.headline || '',
-      bio: profile?.bio || '',
-      board_id: profile?.board_id || profile?.colleges?.board_id || '',
-      college_id: profile?.college_id || '',
-      course_id: profile?.course_id || profile?.branch_id || '',
-      year_id: profile?.year_id || profile?.semesters?.year_id || '',
-      semester_id: profile?.semester_id || '',
-      github_url: profile?.github_url || '',
-      linkedin_url: profile?.linkedin_url || '',
-      portfolio_url: profile?.portfolio_url || '',
+    defaultValues: {
+      name: '',
+      username: '',
+      headline: '',
+      bio: '',
+      board_id: '',
+      college_id: '',
+      course_id: '',
+      year_id: '',
+      semester_id: '',
+      github_url: '',
+      linkedin_url: '',
+      portfolio_url: '',
     },
   });
+
+  useEffect(() => {
+    if (!profile || profileForm.formState.isDirty) return;
+    profileForm.reset({
+      name: profile.name || '',
+      username: profile.username || '',
+      headline: profile.headline || '',
+      bio: profile.bio || '',
+      board_id: resolvedBoardId,
+      college_id: profile.college_id || '',
+      course_id: profile.course_id || profile.branch_id || '',
+      year_id: resolvedYearId,
+      semester_id: profile.semester_id || '',
+      github_url: profile.github_url || '',
+      linkedin_url: profile.linkedin_url || '',
+      portfolio_url: profile.portfolio_url || '',
+    });
+  }, [profile, profileForm, resolvedBoardId, resolvedYearId]);
 
   const selectedBoardId = profileForm.watch('board_id');
   const selectedCollegeId = profileForm.watch('college_id');
@@ -210,12 +246,12 @@ export function ProfilePage() {
           username: values.username,
           headline: values.headline || null,
           bio: values.bio || null,
-          board_id: values.board_id || null,
-          college_id: values.college_id || null,
-          course_id: values.course_id || null,
-          branch_id: values.course_id || null,
-          year_id: values.year_id || null,
-          semester_id: values.semester_id || null,
+          board_id: asUuidOrNull(values.board_id),
+          college_id: asUuidOrNull(values.college_id),
+          course_id: asUuidOrNull(values.course_id),
+          branch_id: asUuidOrNull(values.course_id),
+          year_id: asUuidOrNull(values.year_id),
+          semester_id: asUuidOrNull(values.semester_id),
           github_url: values.github_url || null,
           linkedin_url: values.linkedin_url || null,
           portfolio_url: values.portfolio_url || null,
@@ -223,6 +259,7 @@ export function ProfilePage() {
         .eq('id', user.id);
       if (updErr) throw updErr;
       await refreshProfile();
+      profileForm.reset(values);
       setSuccessMsg('Profile saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save profile');
@@ -489,14 +526,17 @@ export function ProfilePage() {
                       <div className="space-y-1.5">
                         <Label>Board / System</Label>
                         <NativeSelect
+                          disabled={refLoading}
                           value={selectedBoardId || ''}
                           onChange={(e) => {
-                            profileForm.setValue('board_id', e.target.value);
-                            profileForm.setValue('college_id', '');
-                            profileForm.setValue('course_id', '');
+                            profileForm.setValue('board_id', e.target.value, { shouldDirty: true });
+                            profileForm.setValue('college_id', '', { shouldDirty: true });
+                            profileForm.setValue('course_id', '', { shouldDirty: true });
+                            profileForm.setValue('year_id', '', { shouldDirty: true });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true });
                           }}
                         >
-                          <option value="">Select board</option>
+                          <option value="">{refLoading ? 'Loading boards...' : 'Select board'}</option>
                           {boards.map((b) => (
                             <option key={b.id} value={b.id}>
                               {b.code} — {b.name}
@@ -508,16 +548,25 @@ export function ProfilePage() {
                       <div className="space-y-1.5">
                         <Label>College / Polytechnic</Label>
                         <SearchableCombobox
+                          disabled={refLoading || (boards.length > 0 && !selectedBoardId)}
                           value={selectedCollegeId || ''}
                           onValueChange={(next) => {
-                            profileForm.setValue('college_id', next);
-                            profileForm.setValue('course_id', '');
+                            profileForm.setValue('college_id', next, { shouldDirty: true });
+                            profileForm.setValue('course_id', '', { shouldDirty: true });
+                            profileForm.setValue('year_id', '', { shouldDirty: true });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true });
                           }}
                           options={collegeOptions}
                           allowClear
                           clearLabel="Clear college"
-                          placeholder="Search college by name, city, district, or code..."
-                          searchPlaceholder="Search DTE institute..."
+                          placeholder={
+                            refLoading
+                              ? 'Loading colleges...'
+                              : boards.length > 0 && !selectedBoardId
+                                ? 'Select board first'
+                                : 'Search college by name, city, district, or code...'
+                          }
+                          searchPlaceholder="Search institute..."
                         />
                       </div>
                     </div>
@@ -526,13 +575,19 @@ export function ProfilePage() {
                       <div className="space-y-1.5">
                         <Label>Course / Department</Label>
                         <SearchableCombobox
-                          disabled={!selectedCollegeId}
+                          disabled={refLoading || !selectedCollegeId}
                           value={selectedCourseId || ''}
-                          onValueChange={(next) => profileForm.setValue('course_id', next)}
+                          onValueChange={(next) => {
+                            profileForm.setValue('course_id', next, { shouldDirty: true });
+                            profileForm.setValue('year_id', '', { shouldDirty: true });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true });
+                          }}
                           options={courseOptions}
                           allowClear
                           clearLabel="Clear course"
-                          placeholder={selectedCollegeId ? 'Select offered course...' : 'Select college first'}
+                          placeholder={
+                            selectedCollegeId ? 'Select offered course...' : 'Select college first'
+                          }
                           searchPlaceholder="Search course..."
                         />
                       </div>
@@ -540,13 +595,16 @@ export function ProfilePage() {
                       <div className="space-y-1.5">
                         <Label>Academic Year</Label>
                         <NativeSelect
+                          disabled={refLoading || !selectedCourseId}
                           value={selectedYearId || ''}
                           onChange={(e) => {
-                            profileForm.setValue('year_id', e.target.value);
-                            profileForm.setValue('semester_id', '');
+                            profileForm.setValue('year_id', e.target.value, { shouldDirty: true });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true });
                           }}
                         >
-                          <option value="">Select year</option>
+                          <option value="">
+                            {selectedCourseId ? 'Select year' : 'Select course first'}
+                          </option>
                           {diplomaYears.map((y) => (
                             <option key={y.id} value={y.id}>
                               {y.name}
@@ -558,10 +616,15 @@ export function ProfilePage() {
                       <div className="space-y-1.5">
                         <Label>Semester</Label>
                         <NativeSelect
+                          disabled={refLoading || !selectedYearId}
                           value={selectedSemesterId || ''}
-                          onChange={(e) => profileForm.setValue('semester_id', e.target.value)}
+                          onChange={(e) =>
+                            profileForm.setValue('semester_id', e.target.value, { shouldDirty: true })
+                          }
                         >
-                          <option value="">Select semester</option>
+                          <option value="">
+                            {selectedYearId ? 'Select semester' : 'Select year first'}
+                          </option>
                           {filteredSemesters.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.name || s.label}
