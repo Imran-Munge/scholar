@@ -8,7 +8,7 @@ export interface SignupPayload {
   username: string;
   email: string;
   password: string;
-  board_id: string;
+  board_id?: string;
   college_id: string;
   course_id: string;
   year_id: string;
@@ -23,11 +23,15 @@ interface AuthContextValue {
   isConfigured: boolean;
   signUp: (payload: SignupPayload) => Promise<{ needsEmailVerification: boolean }>;
   signIn: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<{ externalUrl?: string }>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -45,12 +49,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .eq('id', userId)
       .maybeSingle();
 
-    if (error) {
-      console.error('Error loading profile:', error.message);
+    if (!error) {
+      return (data as Profile | null) ?? null;
+    }
+
+    // Fallback for schemas before 005 migration (without boards/diploma_years joins)
+    const fallback = await supabase
+      .from('profiles')
+      .select('*, colleges(*), branches(*), semesters(*)')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (fallback.error) {
+      console.error('Error loading profile:', fallback.error.message);
       return null;
     }
-    return (data as Profile | null) ?? null;
+    return (fallback.data as Profile | null) ?? null;
   }, []);
+
+  const ensureOAuthProfile = useCallback(
+    async (authUser: User) => {
+      const existing = await fetchProfile(authUser.id);
+      if (existing || !supabase) return existing;
+
+      const meta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
+      const rawName =
+        (typeof meta.name === 'string' && meta.name.trim()) ||
+        (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+        authUser.email?.split('@')[0] ||
+        'Student';
+      const emailPrefix = (authUser.email?.split('@')[0] || 'student')
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, '_')
+        .slice(0, 20);
+      const fallbackUsername = `${emailPrefix || 'user'}_${authUser.id.slice(0, 6)}`;
+      const avatarUrl =
+        (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+        (typeof meta.picture === 'string' && meta.picture) ||
+        null;
+
+      await supabase.from('profiles').upsert(
+        {
+          id: authUser.id,
+          name: rawName,
+          username: fallbackUsername,
+          email: authUser.email || `${authUser.id}@oauth.local`,
+          avatar_url: avatarUrl,
+        },
+        { onConflict: 'id' },
+      );
+
+      return await fetchProfile(authUser.id);
+    },
+    [fetchProfile],
+  );
 
   const refreshProfile = useCallback(async () => {
     if (!user?.id) {
@@ -76,7 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSession(data.session);
         setUser(data.session?.user ?? null);
         if (data.session?.user) {
-          const prof = await fetchProfile(data.session.user.id);
+          const prof = await ensureOAuthProfile(data.session.user);
           if (mounted) setProfile(prof);
         }
         if (mounted) setLoading(false);
@@ -90,7 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
-        const prof = await fetchProfile(nextSession.user.id);
+        const prof = await ensureOAuthProfile(nextSession.user);
         if (mounted) setProfile(prof);
       } else {
         setProfile(null);
@@ -102,12 +154,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [ensureOAuthProfile]);
 
   const signUp = async (payload: SignupPayload): Promise<{ needsEmailVerification: boolean }> => {
     if (!supabase) {
-      throw new Error('Supabase environment variables are not configured.');
+      throw new Error(
+        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
+      );
     }
+
+    const cleanBoardId = asUuidOrNull(payload.board_id);
+    const cleanCollegeId = asUuidOrNull(payload.college_id);
+    const cleanCourseId = asUuidOrNull(payload.course_id);
+    const cleanYearId = asUuidOrNull(payload.year_id);
+    const cleanSemesterId = asUuidOrNull(payload.semester_id);
 
     const { data, error } = await supabase.auth.signUp({
       email: payload.email,
@@ -117,12 +177,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         data: {
           name: payload.name,
           username: payload.username,
-          board_id: payload.board_id,
-          college_id: payload.college_id,
-          course_id: payload.course_id,
-          branch_id: payload.course_id,
-          year_id: payload.year_id,
-          semester_id: payload.semester_id,
+          board_id: cleanBoardId,
+          college_id: cleanCollegeId,
+          course_id: cleanCourseId,
+          branch_id: cleanCourseId,
+          year_id: cleanYearId,
+          semester_id: cleanSemesterId,
         },
       },
     });
@@ -137,17 +197,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           name: payload.name,
           username: payload.username,
           email: payload.email,
-          board_id: payload.board_id || null,
-          college_id: payload.college_id || null,
-          course_id: payload.course_id || null,
-          branch_id: payload.course_id || null,
-          year_id: payload.year_id || null,
-          semester_id: payload.semester_id || null,
+          board_id: cleanBoardId,
+          college_id: cleanCollegeId,
+          course_id: cleanCourseId,
+          branch_id: cleanCourseId,
+          year_id: cleanYearId,
+          semester_id: cleanSemesterId,
         },
         { onConflict: 'id' },
       );
       if (upsertError) {
-        console.error('Profile sync warning:', upsertError.message);
+        // Fallback if extended 005 columns aren't applied yet
+        await supabase.from('profiles').upsert(
+          {
+            id: data.user.id,
+            name: payload.name,
+            username: payload.username,
+            email: payload.email,
+            college_id: cleanCollegeId,
+            branch_id: cleanCourseId,
+            semester_id: cleanSemesterId,
+          },
+          { onConflict: 'id' },
+        );
       }
       const prof = await fetchProfile(data.user.id);
       setProfile(prof);
@@ -158,14 +230,77 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     if (!supabase) {
-      throw new Error('Supabase environment variables are not configured.');
+      throw new Error(
+        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
+      );
     }
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message);
     if (data.user) {
-      const prof = await fetchProfile(data.user.id);
+      const prof = await ensureOAuthProfile(data.user);
       setProfile(prof);
     }
+  };
+
+  const signInWithGoogle = async (): Promise<{ externalUrl?: string }> => {
+    if (!supabase) {
+      throw new Error(
+        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
+      );
+    }
+
+    const redirectTo = `${window.location.origin}/home`;
+    const inIframe = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
+    if (!inIframe) {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'select_account',
+          },
+        },
+      });
+      if (error) throw new Error(error.message);
+      return {};
+    }
+
+    // Inside an embedded iframe, Google blocks accounts.google.com via X-Frame-Options.
+    // Request the OAuth URL without redirecting inside the iframe and try top-level navigation or expose a full-tab link.
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
+        },
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (!data?.url) {
+      throw new Error('Unable to initiate Google sign-in URL.');
+    }
+
+    try {
+      if (window.top) {
+        window.top.location.href = data.url;
+        return {};
+      }
+    } catch {
+      // Cross-origin iframe blocked top-frame navigation; let UI render direct link button
+    }
+
+    return { externalUrl: data.url };
   };
 
   const signOut = async () => {
@@ -205,6 +340,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isConfigured: isSupabaseConfigured,
         signUp,
         signIn,
+        signInWithGoogle,
         signOut,
         requestPasswordReset,
         updatePassword,

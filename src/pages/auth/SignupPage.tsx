@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { ExternalLink } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { signupSchema } from '@/src/lib/validators';
@@ -16,25 +17,55 @@ import { SearchableCombobox } from '@/src/components/shared/SearchableCombobox';
 
 type SignupFormValues = z.infer<typeof signupSchema>;
 
+function GoogleIcon() {
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M21.35 11.1h-9.17v2.98h5.27c-.23 1.48-1.73 4.35-5.27 4.35-3.17 0-5.76-2.63-5.76-5.88s2.59-5.88 5.76-5.88c1.81 0 3.02.77 3.71 1.44l2.53-2.44C16.8 4.16 14.69 3.25 12.18 3.25 7.21 3.25 3.18 7.28 3.18 12.25s4.03 9 9 9c5.19 0 8.63-3.65 8.63-8.79 0-.59-.06-1.04-.14-1.36Z"
+      />
+    </svg>
+  );
+}
+
 export function SignupPage() {
-  const { signUp, isConfigured } = useAuth();
+  const { signUp, signInWithGoogle, isConfigured } = useAuth();
   const {
     boards,
+    colleges,
     diplomaYears,
     loading: refLoading,
+    error: refError,
     getCollegesForBoard,
     getCoursesForCollege,
     getSemestersForYear,
   } = useReferenceData();
   const navigate = useNavigate();
+  const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleExternalUrl, setGoogleExternalUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const oauthErr =
+      searchParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error');
+    if (oauthErr) {
+      setServerError(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
+    }
+  }, [location.hash, location.search]);
 
   const {
     register,
     handleSubmit,
     watch,
     setValue,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -51,22 +82,26 @@ export function SignupPage() {
     },
   });
 
-  const boardId = watch('board_id');
+  const boardId = watch('board_id') || '';
   const collegeId = watch('college_id');
   const courseId = watch('course_id');
   const yearId = watch('year_id');
   const semesterId = watch('semester_id');
 
-  // Default Board to MSBTE once reference data loads
+  // Default Board to MSBTE once on initial load when boards exist
+  const [boardInitialized, setBoardInitialized] = useState(false);
   useEffect(() => {
-    if (!boardId && boards.length > 0) {
+    if (!boardInitialized && boards.length > 0) {
       const msbte = boards.find((b) => b.code === 'MSBTE') || boards[0];
-      if (msbte) setValue('board_id', msbte.id);
+      if (msbte && !boardId) {
+        setValue('board_id', msbte.id);
+      }
+      setBoardInitialized(true);
     }
-  }, [boardId, boards, setValue]);
+  }, [boardId, boardInitialized, boards, setValue]);
 
   const filteredColleges = useMemo(
-    () => getCollegesForBoard(boardId),
+    () => getCollegesForBoard(boardId || null),
     [boardId, getCollegesForBoard],
   );
 
@@ -85,7 +120,12 @@ export function SignupPage() {
       filteredColleges.map((c) => ({
         value: c.id,
         label: c.name,
-        subtitle: [c.city, c.district ? `${c.district} Dist.` : null, c.code ? `Code ${c.code}` : null, c.type]
+        subtitle: [
+          c.city,
+          c.district ? `${c.district} Dist.` : null,
+          c.code ? `Code ${c.code}` : null,
+          c.type,
+        ]
           .filter(Boolean)
           .join(' · '),
         keywords: `${c.code || ''} ${c.city || ''} ${c.district || ''} ${c.short_name || ''} ${c.type || ''}`,
@@ -107,6 +147,13 @@ export function SignupPage() {
   const onSubmit = async (values: SignupFormValues) => {
     setServerError(null);
     setVerificationNotice(null);
+    setGoogleExternalUrl(null);
+
+    if (boards.length > 0 && !values.board_id) {
+      setError('board_id', { message: 'Select your board' });
+      return;
+    }
+
     try {
       const result = await signUp(values);
       if (result.needsEmailVerification) {
@@ -121,174 +168,259 @@ export function SignupPage() {
     }
   };
 
+  const handleGoogleSignup = async () => {
+    setServerError(null);
+    setGoogleExternalUrl(null);
+    setGoogleLoading(true);
+    try {
+      const res = await signInWithGoogle();
+      if (res.externalUrl) {
+        setGoogleExternalUrl(res.externalUrl);
+      }
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to start Google sign-in');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const showEmptySeedNotice =
+    isConfigured && !refLoading && !refError && colleges.length === 0;
+
   return (
     <AuthLayout
       title="Create your academic profile"
       subtitle="Join your Maharashtra DTE diploma peers, access curated notes, and connect with verified mentors."
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <div className="space-y-4">
         {serverError && <NoticeBanner tone="error" message={serverError} />}
         {verificationNotice && <NoticeBanner tone="success" message={verificationNotice} />}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="name">Full Name</Label>
-            <Input id="name" placeholder="Aarav Deshmukh" {...register('name')} />
-            <FormFieldError message={errors.name?.message} />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="username">Username</Label>
-            <Input id="username" placeholder="aarav_co" {...register('username')} />
-            <FormFieldError message={errors.username?.message} />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="aarav@polytechnic.edu"
-            {...register('email')}
+        {refError && (
+          <NoticeBanner
+            tone="error"
+            title="Unable to load college & course lists"
+            message={`${refError}. Ensure migrations 001–006 have been executed in Supabase SQL Editor.`}
           />
-          <FormFieldError message={errors.email?.message} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Minimum 8 characters"
-            {...register('password')}
+        )}
+        {showEmptySeedNotice && (
+          <NoticeBanner
+            tone="info"
+            title="Academic reference data not seeded yet"
+            message="Run supabase/migrations/005_learning_hub_audit_and_dte_schema.sql and 006_dte_maharashtra_seed.sql in your Supabase SQL Editor to populate the 467 Maharashtra DTE colleges and 68 courses."
           />
-          <FormFieldError message={errors.password?.message} />
-        </div>
+        )}
 
-        <div className="space-y-1.5">
-          <Label htmlFor="board_id">Board / System</Label>
-          <NativeSelect
-            id="board_id"
-            disabled={refLoading}
-            value={boardId}
-            onChange={(e) => {
-              setValue('board_id', e.target.value, { shouldValidate: true });
-              setValue('college_id', '', { shouldValidate: false });
-              setValue('course_id', '', { shouldValidate: false });
-            }}
-          >
-            <option value="">{refLoading ? 'Loading boards...' : 'Select board'}</option>
-            {boards.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.code} — {b.name}
-              </option>
-            ))}
-          </NativeSelect>
-          <FormFieldError message={errors.board_id?.message} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="college_id">College / Polytechnic</Label>
-          <SearchableCombobox
-            id="college_id"
-            disabled={refLoading || !boardId}
-            value={collegeId}
-            onValueChange={(nextCollegeId) => {
-              setValue('college_id', nextCollegeId, { shouldValidate: true });
-              setValue('course_id', '', { shouldValidate: false });
-            }}
-            options={collegeOptions}
-            placeholder={
-              refLoading
-                ? 'Loading colleges...'
-                : !boardId
-                  ? 'Select board first'
-                  : 'Search by college name, city, district, or DTE code...'
-            }
-            searchPlaceholder="Search institute name, city, district, or code..."
-            emptyMessage="No matching DTE institute found."
-          />
-          <FormFieldError message={errors.college_id?.message} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="course_id">Course / Department</Label>
-          <SearchableCombobox
-            id="course_id"
-            disabled={refLoading || !collegeId}
-            value={courseId}
-            onValueChange={(nextCourseId) =>
-              setValue('course_id', nextCourseId, { shouldValidate: true })
-            }
-            options={courseOptions}
-            placeholder={
-              !collegeId
-                ? 'Select college first'
-                : courseOptions.length === 0
-                  ? 'No active courses mapped'
-                  : 'Select course offered by your college...'
-            }
-            searchPlaceholder="Search course name or code (e.g. CO, ME, CE)..."
-            emptyMessage="No matching course offered at this institute."
-          />
-          <FormFieldError message={errors.course_id?.message} />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="year_id">Academic Year</Label>
-            <NativeSelect
-              id="year_id"
-              disabled={refLoading}
-              value={yearId}
-              onChange={(e) => {
-                setValue('year_id', e.target.value, { shouldValidate: true });
-                setValue('semester_id', '', { shouldValidate: false });
-              }}
-            >
-              <option value="">Select year</option>
-              {diplomaYears.map((y) => (
-                <option key={y.id} value={y.id}>
-                  {y.name}
-                </option>
-              ))}
-            </NativeSelect>
-            <FormFieldError message={errors.year_id?.message} />
+        {googleExternalUrl && (
+          <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 space-y-2.5">
+            <p className="text-xs text-neutral-700 leading-relaxed">
+              Google Sign-In cannot open inside an embedded preview frame. Open Google Sign-In in a
+              full browser tab to continue:
+            </p>
+            <Button type="button" variant="default" className="w-full" asChild>
+              <a href={googleExternalUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-4 w-4" />
+                Open Google Sign-In
+              </a>
+            </Button>
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="semester_id">Semester</Label>
-            <NativeSelect
-              id="semester_id"
-              disabled={refLoading || !yearId}
-              value={semesterId}
-              onChange={(e) => setValue('semester_id', e.target.value, { shouldValidate: true })}
-            >
-              <option value="">{yearId ? 'Select semester' : 'Select year first'}</option>
-              {filteredSemesters.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name || s.label}
-                </option>
-              ))}
-            </NativeSelect>
-            <FormFieldError message={errors.semester_id?.message} />
-          </div>
-        </div>
-
-        <Button type="submit" className="w-full" disabled={isSubmitting || !isConfigured}>
-          {isSubmitting ? 'Creating account...' : 'Create account'}
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          disabled={googleLoading || isSubmitting}
+          onClick={handleGoogleSignup}
+        >
+          <GoogleIcon />
+          {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
         </Button>
 
-        <p className="text-center text-xs text-neutral-500 pt-2">
-          Already have an account?{' '}
-          <Link to="/login" className="font-medium text-neutral-950 hover:underline">
-            Log in
-          </Link>
-        </p>
-      </form>
+        <div className="relative flex items-center py-1">
+          <div className="flex-grow border-t border-neutral-200" />
+          <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+            or create account with email
+          </span>
+          <div className="flex-grow border-t border-neutral-200" />
+        </div>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="name">Full Name</Label>
+              <Input id="name" placeholder="Aarav Deshmukh" {...register('name')} />
+              <FormFieldError message={errors.name?.message} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="username">Username</Label>
+              <Input id="username" placeholder="aarav_co" {...register('username')} />
+              <FormFieldError message={errors.username?.message} />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="aarav@polytechnic.edu"
+              {...register('email')}
+            />
+            <FormFieldError message={errors.email?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Password</Label>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Minimum 8 characters"
+              {...register('password')}
+            />
+            <FormFieldError message={errors.password?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="board_id">Board / System</Label>
+            <NativeSelect
+              id="board_id"
+              disabled={refLoading}
+              value={boardId}
+              onChange={(e) => {
+                setValue('board_id', e.target.value, { shouldValidate: true });
+                setValue('college_id', '', { shouldValidate: false });
+                setValue('course_id', '', { shouldValidate: false });
+              }}
+            >
+              <option value="">
+                {refLoading
+                  ? 'Loading boards...'
+                  : boards.length === 0
+                    ? 'All Boards (MSBTE / Autonomous)'
+                    : 'All Boards / Select board'}
+              </option>
+              {boards.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} — {b.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <FormFieldError message={errors.board_id?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="college_id">College / Polytechnic</Label>
+            <SearchableCombobox
+              id="college_id"
+              disabled={refLoading}
+              value={collegeId}
+              onValueChange={(nextCollegeId) => {
+                setValue('college_id', nextCollegeId, { shouldValidate: true });
+                setValue('course_id', '', { shouldValidate: false });
+                if (!boardId && nextCollegeId) {
+                  const picked = colleges.find((c) => c.id === nextCollegeId);
+                  if (picked?.board_id) {
+                    setValue('board_id', picked.board_id, { shouldValidate: true });
+                  }
+                }
+              }}
+              options={collegeOptions}
+              placeholder={
+                refLoading
+                  ? 'Loading colleges...'
+                  : collegeOptions.length === 0
+                    ? 'No colleges loaded — configure Supabase & run seed SQL'
+                    : 'Search by college name, city, district, or DTE code...'
+              }
+              searchPlaceholder="Search institute name, city, district, or code..."
+              emptyMessage={
+                colleges.length === 0
+                  ? 'No colleges found. Configure Supabase and run seed SQL.'
+                  : 'No matching DTE institute found.'
+              }
+            />
+            <FormFieldError message={errors.college_id?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="course_id">Course / Department</Label>
+            <SearchableCombobox
+              id="course_id"
+              disabled={refLoading || !collegeId}
+              value={courseId}
+              onValueChange={(nextCourseId) =>
+                setValue('course_id', nextCourseId, { shouldValidate: true })
+              }
+              options={courseOptions}
+              placeholder={
+                !collegeId
+                  ? 'Select college first'
+                  : courseOptions.length === 0
+                    ? 'No active courses mapped'
+                    : 'Select course offered by your college...'
+              }
+              searchPlaceholder="Search course name or code (e.g. CO, ME, CE)..."
+              emptyMessage="No matching course offered at this institute."
+            />
+            <FormFieldError message={errors.course_id?.message} />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="year_id">Academic Year</Label>
+              <NativeSelect
+                id="year_id"
+                disabled={refLoading}
+                value={yearId}
+                onChange={(e) => {
+                  setValue('year_id', e.target.value, { shouldValidate: true });
+                  setValue('semester_id', '', { shouldValidate: false });
+                }}
+              >
+                <option value="">{refLoading ? 'Loading years...' : 'Select year'}</option>
+                {diplomaYears.map((y) => (
+                  <option key={y.id} value={y.id}>
+                    {y.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <FormFieldError message={errors.year_id?.message} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="semester_id">Semester</Label>
+              <NativeSelect
+                id="semester_id"
+                disabled={refLoading || !yearId}
+                value={semesterId}
+                onChange={(e) => setValue('semester_id', e.target.value, { shouldValidate: true })}
+              >
+                <option value="">{yearId ? 'Select semester' : 'Select year first'}</option>
+                {filteredSemesters.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name || s.label}
+                  </option>
+                ))}
+              </NativeSelect>
+              <FormFieldError message={errors.semester_id?.message} />
+            </div>
+          </div>
+
+          <Button type="submit" className="w-full" disabled={isSubmitting || googleLoading}>
+            {isSubmitting ? 'Creating account...' : 'Create account'}
+          </Button>
+
+          <p className="text-center text-xs text-neutral-500 pt-2">
+            Already have an account?{' '}
+            <Link to="/login" className="font-medium text-neutral-950 hover:underline">
+              Log in
+            </Link>
+          </p>
+        </form>
+      </div>
     </AuthLayout>
   );
 }

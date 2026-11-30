@@ -63,6 +63,63 @@ async function fetchAllRows<T>(
   return all;
 }
 
+async function fetchResilientRows<T>(
+  table: string,
+  selectExpr: string,
+  fallbackSelectExpr: string,
+  orderCol: string,
+  onlyActive: boolean,
+): Promise<{ rows: T[]; error: string | null }> {
+  try {
+    const rows = await fetchAllRows<T>(table, selectExpr, orderCol, onlyActive);
+    return { rows, error: null };
+  } catch (firstErr) {
+    // Fallback if is_active column or join relationship doesn't exist yet in an older DB
+    try {
+      const rows = await fetchAllRows<T>(table, fallbackSelectExpr, orderCol, false);
+      return { rows, error: null };
+    } catch {
+      return {
+        rows: [],
+        error: firstErr instanceof Error ? firstErr.message : `Unable to load ${table}`,
+      };
+    }
+  }
+}
+
+function buildFallbackDiplomaYears(): DiplomaYear[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'year-1',
+      name: 'First Year',
+      year_number: 1,
+      duration_label: 'Year 1 (Semesters 1–2)',
+      is_lateral_entry: false,
+      is_active: true,
+      created_at: now,
+    },
+    {
+      id: 'year-2',
+      name: 'Second Year',
+      year_number: 2,
+      duration_label: 'Year 2 (Semesters 3–4)',
+      is_lateral_entry: false,
+      is_active: true,
+      created_at: now,
+    },
+    {
+      id: 'year-3',
+      name: 'Third Year',
+      year_number: 3,
+      duration_label: 'Year 3 (Semesters 5–6)',
+      is_lateral_entry: false,
+      is_active: true,
+      created_at: now,
+    },
+  ];
+}
+
 export function useReferenceData(options?: UseReferenceDataOptions): ReferenceDataState {
   const includeInactive = Boolean(options?.includeInactive);
 
@@ -86,24 +143,53 @@ export function useReferenceData(options?: UseReferenceDataOptions): ReferenceDa
     try {
       const onlyActive = !includeInactive;
 
-      const [boardRows, collegeRows, branchRows, ccRows, yearRows, semRows, subRows] =
+      const [boardRes, collegeRes, branchRes, ccRes, yearRes, semRes, subRes] =
         await Promise.all([
-          fetchAllRows<Board>('boards', '*', 'name', onlyActive),
-          fetchAllRows<College>('colleges', '*, boards(*)', 'name', onlyActive),
-          fetchAllRows<Branch>('branches', '*', 'name', onlyActive),
-          fetchAllRows<CollegeCourse>('college_courses', '*', 'college_id', onlyActive),
-          fetchAllRows<DiplomaYear>('diploma_years', '*', 'year_number', onlyActive),
-          fetchAllRows<Semester>('semesters', '*, diploma_years(*)', 'number', onlyActive),
-          fetchAllRows<Subject>('subjects', '*, boards(*), branches(*), semesters(*)', 'code', onlyActive),
+          fetchResilientRows<Board>('boards', '*', '*', 'name', onlyActive),
+          fetchResilientRows<College>('colleges', '*, boards(*)', '*', 'name', onlyActive),
+          fetchResilientRows<Branch>('branches', '*', '*', 'name', onlyActive),
+          fetchResilientRows<CollegeCourse>('college_courses', '*', '*', 'college_id', onlyActive),
+          fetchResilientRows<DiplomaYear>('diploma_years', '*', '*', 'year_number', onlyActive),
+          fetchResilientRows<Semester>('semesters', '*, diploma_years(*)', '*', 'number', onlyActive),
+          fetchResilientRows<Subject>(
+            'subjects',
+            '*, boards(*), branches(*), semesters(*)',
+            '*',
+            'code',
+            onlyActive,
+          ),
         ]);
 
-      setBoards(boardRows);
-      setColleges(collegeRows);
-      setBranches(branchRows);
-      setCollegeCourses(ccRows);
-      setDiplomaYears(yearRows);
-      setSemesters(semRows);
-      setSubjects(subRows);
+      setBoards(boardRes.rows);
+      setColleges(collegeRes.rows);
+      setBranches(branchRes.rows);
+      setCollegeCourses(ccRes.rows);
+
+      // If diploma_years table isn't migrated yet, derive year buckets from semester numbers
+      if (yearRes.rows.length > 0) {
+        setDiplomaYears(yearRes.rows);
+        setSemesters(semRes.rows);
+      } else {
+        const syntheticYears = buildFallbackDiplomaYears();
+        setDiplomaYears(syntheticYears);
+        setSemesters(
+          semRes.rows.map((sem) => {
+            if (sem.year_id) return sem;
+            const yrNum = Math.min(3, Math.max(1, Math.ceil(sem.number / 2)));
+            const matchedYear = syntheticYears.find((y) => y.year_number === yrNum);
+            return { ...sem, year_id: matchedYear?.id ?? null };
+          }),
+        );
+      }
+
+      setSubjects(subRes.rows);
+
+      // Report only core reference errors (colleges/branches/semesters) so non-blocking tables
+      // like subjects (authenticated-only on signup) or optional tables don't mask dropdowns.
+      const criticalErrors = [collegeRes.error, branchRes.error, semRes.error].filter(Boolean);
+      if (criticalErrors.length > 0) {
+        setError(criticalErrors.join(' · '));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load reference data');
     } finally {
@@ -130,7 +216,6 @@ export function useReferenceData(options?: UseReferenceDataOptions): ReferenceDa
       if (!boardId) return colleges;
       const selectedBoard = boards.find((b) => b.id === boardId);
       if (selectedBoard?.code === 'AUTONOMOUS') {
-        // Autonomous polytechnics in Maharashtra may be tagged with Autonomous type under MSBTE or Autonomous board
         return colleges.filter(
           (c) => c.board_id === boardId || (c.type || '').toLowerCase().includes('autonomous'),
         );
@@ -145,19 +230,28 @@ export function useReferenceData(options?: UseReferenceDataOptions): ReferenceDa
       if (!collegeId) {
         return fallbackAllWhenEmpty ? branches : [];
       }
+      // If college_courses isn't populated yet in PostgreSQL, allow active branches instead of locking the dropdown
+      if (collegeCourses.length === 0) {
+        return branches;
+      }
       const allowedIds = collegeCoursesMap.get(collegeId);
       if (!allowedIds || allowedIds.size === 0) return [];
       return branches.filter((b) => allowedIds.has(b.id));
     },
-    [branches, collegeCoursesMap],
+    [branches, collegeCourses.length, collegeCoursesMap],
   );
 
   const getSemestersForYear = useCallback(
     (yearId?: string | null) => {
       if (!yearId) return semesters;
-      return semesters.filter((s) => s.year_id === yearId);
+      const matched = semesters.filter((s) => s.year_id === yearId);
+      if (matched.length > 0) return matched;
+      // Fallback match by year number if year_id is synthetic
+      const yr = diplomaYears.find((y) => y.id === yearId);
+      if (!yr) return semesters;
+      return semesters.filter((s) => Math.ceil(s.number / 2) === yr.year_number);
     },
-    [semesters],
+    [diplomaYears, semesters],
   );
 
   const getSubjectsForContext = useCallback(

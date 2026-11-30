@@ -54,7 +54,7 @@ export const signupSchema = z.object({
     .regex(/^[a-z0-9_]+$/, 'Use lowercase letters, numbers, or underscores only'),
   email: z.string().trim().email('Enter a valid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
-  board_id: z.string().min(1, 'Select your board'),
+  board_id: z.string().optional().or(z.literal('')),
   college_id: z.string().min(1, 'Select your college'),
   course_id: z.string().min(1, 'Select your course / department'),
   year_id: z.string().min(1, 'Select your academic year'),

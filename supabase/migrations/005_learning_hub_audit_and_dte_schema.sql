@@ -475,7 +475,6 @@ set
   )
 where p.course_id is null or p.year_id is null or p.board_id is null;
 
--- Update auth signup trigger to persist complete academic hierarchy cleanly
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -484,7 +483,9 @@ set search_path = public
 as $$
 declare
   v_name text;
+  v_base_username text;
   v_username text;
+  v_avatar_url text;
   v_board_id uuid;
   v_college_id uuid;
   v_course_id uuid;
@@ -492,8 +493,37 @@ declare
   v_year_id uuid;
   v_semester_id uuid;
 begin
-  v_name := coalesce(nullif(trim(new.raw_user_meta_data ->> 'name'), ''), split_part(new.email, '@', 1));
-  v_username := lower(coalesce(nullif(trim(new.raw_user_meta_data ->> 'username'), ''), split_part(new.email, '@', 1) || '_' || substr(new.id::text, 1, 6)));
+  v_name := coalesce(
+    nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
+    nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+    split_part(new.email, '@', 1)
+  );
+
+  v_base_username := lower(
+    regexp_replace(
+      coalesce(
+        nullif(trim(new.raw_user_meta_data ->> 'username'), ''),
+        split_part(new.email, '@', 1)
+      ),
+      '[^a-z0-9_]+',
+      '_',
+      'g'
+    )
+  );
+  if length(v_base_username) < 3 then
+    v_base_username := 'user_' || substr(new.id::text, 1, 6);
+  end if;
+
+  if exists (select 1 from public.profiles where username = v_base_username and id <> new.id) then
+    v_username := left(v_base_username, 23) || '_' || substr(new.id::text, 1, 6);
+  else
+    v_username := left(v_base_username, 30);
+  end if;
+
+  v_avatar_url := nullif(
+    trim(coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture')),
+    ''
+  );
 
   begin v_board_id := nullif(new.raw_user_meta_data ->> 'board_id', '')::uuid;
   exception when others then v_board_id := null; end;
@@ -513,16 +543,17 @@ begin
   exception when others then v_semester_id := null; end;
 
   insert into public.profiles (
-    id, name, username, email, role,
+    id, name, username, email, role, avatar_url,
     board_id, college_id, course_id, branch_id, year_id, semester_id
   )
   values (
-    new.id, v_name, v_username, new.email, 'student',
+    new.id, v_name, v_username, new.email, 'student', v_avatar_url,
     v_board_id, v_college_id, v_course_id, v_branch_id, v_year_id, v_semester_id
   )
   on conflict (id) do update
     set name = excluded.name,
         email = excluded.email,
+        avatar_url = coalesce(public.profiles.avatar_url, excluded.avatar_url),
         board_id = coalesce(excluded.board_id, public.profiles.board_id),
         college_id = coalesce(excluded.college_id, public.profiles.college_id),
         course_id = coalesce(excluded.course_id, public.profiles.course_id),
