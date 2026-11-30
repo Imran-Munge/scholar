@@ -1,0 +1,939 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Award, Check, FileCheck, Plus, ShieldCheck, Upload, X } from 'lucide-react';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { useReferenceData } from '@/src/hooks/useReferenceData';
+import { supabase, uploadFileToBucket } from '@/src/lib/supabase';
+import { formatShortDate, getInitials, isSafeHttpUrl } from '@/src/lib/utils';
+import {
+  achievementSchema,
+  certificateSchema,
+  profileUpdateSchema,
+  verificationSchema,
+} from '@/src/lib/validators';
+import type {
+  Achievement,
+  Certificate,
+  Project,
+  UserBadge,
+  VerificationRequest,
+} from '@/src/types/database';
+import { EmptyState, FormFieldError, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
+import { SearchableCombobox } from '@/src/components/shared/SearchableCombobox';
+import { AdminAcademicManager } from '@/src/components/admin/AdminAcademicManager';
+import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
+import { Button } from '@/src/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/src/components/ui/dialog';
+import { Input, Textarea } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
+import { NativeSelect } from '@/src/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+
+export function ProfilePage() {
+  const { user, profile, refreshProfile } = useAuth();
+  const {
+    boards,
+    diplomaYears,
+    getCollegesForBoard,
+    getCoursesForCollege,
+    getSemestersForYear,
+  } = useReferenceData();
+  const [tab, setTab] = useState<'portfolio' | 'achievements' | 'verification' | 'academics'>('portfolio');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [badges, setBadges] = useState<UserBadge[]>([]);
+  const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [verifications, setVerifications] = useState<VerificationRequest[]>([]);
+  const [adminQueue, setAdminQueue] = useState<VerificationRequest[]>([]);
+
+  const [achModalOpen, setAchModalOpen] = useState(false);
+  const [certModalOpen, setCertModalOpen] = useState(false);
+  const [certFile, setCertFile] = useState<File | null>(null);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+
+  const loadProfileData = useCallback(async () => {
+    if (!supabase || !user?.id) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const [projRes, badgeRes, achRes, certRes, verRes] = await Promise.all([
+        supabase
+          .from('projects')
+          .select('*')
+          .eq('owner_id', user.id)
+          .order('created_at', { ascending: false }),
+        supabase.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
+        supabase
+          .from('achievements')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('achieved_on', { ascending: false }),
+        supabase
+          .from('certificates')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('issued_on', { ascending: false }),
+        supabase
+          .from('verification_requests')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false }),
+      ]);
+
+      if (projRes.error) throw projRes.error;
+      if (badgeRes.error) throw badgeRes.error;
+      if (achRes.error) throw achRes.error;
+      if (certRes.error) throw certRes.error;
+      if (verRes.error) throw verRes.error;
+
+      setProjects((projRes.data as Project[]) ?? []);
+      setBadges((badgeRes.data as UserBadge[]) ?? []);
+      setAchievements((achRes.data as Achievement[]) ?? []);
+      setCertificates((certRes.data as Certificate[]) ?? []);
+      setVerifications((verRes.data as VerificationRequest[]) ?? []);
+
+      if (profile?.role === 'admin') {
+        const queueRes = await supabase
+          .from('verification_requests')
+          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, email, role)')
+          .eq('status', 'pending')
+          .order('created_at', { ascending: true });
+        if (!queueRes.error) {
+          setAdminQueue((queueRes.data as VerificationRequest[]) ?? []);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load profile data');
+    } finally {
+      setLoading(false);
+    }
+  }, [profile?.role, user?.id]);
+
+  useEffect(() => {
+    void loadProfileData();
+  }, [loadProfileData]);
+
+  const profileForm = useForm<z.infer<typeof profileUpdateSchema>>({
+    resolver: zodResolver(profileUpdateSchema) as never,
+    values: {
+      name: profile?.name || '',
+      username: profile?.username || '',
+      headline: profile?.headline || '',
+      bio: profile?.bio || '',
+      board_id: profile?.board_id || profile?.colleges?.board_id || '',
+      college_id: profile?.college_id || '',
+      course_id: profile?.course_id || profile?.branch_id || '',
+      year_id: profile?.year_id || profile?.semesters?.year_id || '',
+      semester_id: profile?.semester_id || '',
+      github_url: profile?.github_url || '',
+      linkedin_url: profile?.linkedin_url || '',
+      portfolio_url: profile?.portfolio_url || '',
+    },
+  });
+
+  const selectedBoardId = profileForm.watch('board_id');
+  const selectedCollegeId = profileForm.watch('college_id');
+  const selectedCourseId = profileForm.watch('course_id');
+  const selectedYearId = profileForm.watch('year_id');
+  const selectedSemesterId = profileForm.watch('semester_id');
+
+  const collegeOptions = useMemo(
+    () =>
+      getCollegesForBoard(selectedBoardId).map((c) => ({
+        value: c.id,
+        label: c.name,
+        subtitle: [c.city, c.district ? `${c.district} Dist.` : null, c.code ? `Code ${c.code}` : null]
+          .filter(Boolean)
+          .join(' · '),
+        keywords: `${c.code || ''} ${c.city || ''} ${c.district || ''} ${c.type || ''}`,
+      })),
+    [getCollegesForBoard, selectedBoardId],
+  );
+
+  const courseOptions = useMemo(
+    () =>
+      getCoursesForCollege(selectedCollegeId, false).map((b) => ({
+        value: b.id,
+        label: `${b.short_name || b.code} — ${b.name}`,
+        subtitle: b.category || b.degree_type,
+        keywords: `${b.code} ${b.short_name || ''} ${b.category || ''}`,
+      })),
+    [getCoursesForCollege, selectedCollegeId],
+  );
+
+  const filteredSemesters = useMemo(
+    () => getSemestersForYear(selectedYearId),
+    [getSemestersForYear, selectedYearId],
+  );
+
+  const achForm = useForm<z.infer<typeof achievementSchema>>({
+    resolver: zodResolver(achievementSchema) as never,
+  });
+
+  const certForm = useForm<z.infer<typeof certificateSchema>>({
+    resolver: zodResolver(certificateSchema) as never,
+  });
+
+  const verForm = useForm<z.infer<typeof verificationSchema>>({
+    resolver: zodResolver(verificationSchema) as never,
+    defaultValues: { requested_role: 'topper' },
+  });
+
+  const handleSaveProfile = async (values: z.infer<typeof profileUpdateSchema>) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const { error: updErr } = await supabase
+        .from('profiles')
+        .update({
+          name: values.name,
+          username: values.username,
+          headline: values.headline || null,
+          bio: values.bio || null,
+          board_id: values.board_id || null,
+          college_id: values.college_id || null,
+          course_id: values.course_id || null,
+          branch_id: values.course_id || null,
+          year_id: values.year_id || null,
+          semester_id: values.semester_id || null,
+          github_url: values.github_url || null,
+          linkedin_url: values.linkedin_url || null,
+          portfolio_url: values.portfolio_url || null,
+        })
+        .eq('id', user.id);
+      if (updErr) throw updErr;
+      await refreshProfile();
+      setSuccessMsg('Profile saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save profile');
+    }
+  };
+
+  const handleAvatarUpload = async (file: File | null) => {
+    if (!file || !supabase || !user?.id) return;
+    setAvatarUploading(true);
+    setError(null);
+    try {
+      const uploaded = await uploadFileToBucket('profile-images', user.id, file);
+      const { error: updErr } = await supabase
+        .from('profiles')
+        .update({
+          avatar_path: uploaded.path,
+          avatar_url: uploaded.url,
+        })
+        .eq('id', user.id);
+      if (updErr) throw updErr;
+      await refreshProfile();
+      setSuccessMsg('Profile photo updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload avatar');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const handleAddAchievement = async (values: z.infer<typeof achievementSchema>) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    try {
+      const { error: insertErr } = await supabase.from('achievements').insert({
+        user_id: user.id,
+        title: values.title,
+        issuer_or_event: values.issuer_or_event,
+        description: values.description || null,
+        achieved_on: values.achieved_on || null,
+        proof_url: values.proof_url || null,
+      });
+      if (insertErr) throw insertErr;
+      achForm.reset();
+      setAchModalOpen(false);
+      await loadProfileData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save achievement');
+    }
+  };
+
+  const handleUploadCertificate = async (values: z.infer<typeof certificateSchema>) => {
+    if (!supabase || !user?.id) return;
+    if (!certFile) {
+      setError('Attach your certificate file (PDF or image).');
+      return;
+    }
+    setError(null);
+    try {
+      const uploaded = await uploadFileToBucket('certificates', user.id, certFile);
+      const { error: insertErr } = await supabase.from('certificates').insert({
+        user_id: user.id,
+        title: values.title,
+        issuing_organization: values.issuing_organization,
+        issued_on: values.issued_on || null,
+        credential_id: values.credential_id || null,
+        file_path: uploaded.path,
+        file_url: uploaded.url,
+      });
+      if (insertErr) throw insertErr;
+      certForm.reset();
+      setCertFile(null);
+      setCertModalOpen(false);
+      await loadProfileData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload certificate');
+    }
+  };
+
+  const handleSubmitVerification = async (values: z.infer<typeof verificationSchema>) => {
+    if (!supabase || !user?.id) return;
+    if (!proofFile) {
+      setError('Upload an academic transcript, ID card, or credential proof.');
+      return;
+    }
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const uploaded = await uploadFileToBucket('verification-proofs', user.id, proofFile);
+      const { error: insertErr } = await supabase.from('verification_requests').insert({
+        user_id: user.id,
+        requested_role: values.requested_role,
+        proof_file_path: uploaded.path,
+        proof_file_url: uploaded.url,
+        notes: values.notes,
+        status: 'pending',
+      });
+      if (insertErr) throw insertErr;
+      verForm.reset();
+      setProofFile(null);
+      setSuccessMsg('Verification request submitted for admin review.');
+      await loadProfileData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit verification request');
+    }
+  };
+
+  const handleAdminReview = async (
+    req: VerificationRequest,
+    decision: 'approved' | 'rejected',
+  ) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    try {
+      const { error: reqErr } = await supabase
+        .from('verification_requests')
+        .update({
+          status: decision,
+          reviewed_by: user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq('id', req.id);
+      if (reqErr) throw reqErr;
+
+      if (decision === 'approved') {
+        const { error: profErr } = await supabase
+          .from('profiles')
+          .update({ role: req.requested_role, is_verified: true })
+          .eq('id', req.user_id);
+        if (profErr) throw profErr;
+      }
+
+      await loadProfileData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update verification status');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Profile"
+        description="Manage your academic portfolio, achievements, certificates, and role verification."
+      />
+
+      {error && <NoticeBanner tone="error" message={error} />}
+      {successMsg && <NoticeBanner tone="success" message={successMsg} />}
+
+      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+        <TabsList>
+          <TabsTrigger value="portfolio">Portfolio</TabsTrigger>
+          <TabsTrigger value="achievements">Achievements</TabsTrigger>
+          <TabsTrigger value="verification">Verification</TabsTrigger>
+          {profile?.role === 'admin' && (
+            <TabsTrigger value="academics">Academic Data</TabsTrigger>
+          )}
+        </TabsList>
+
+        <TabsContent value="portfolio" className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Avatar & Badges */}
+            <div className="space-y-6">
+              <Card>
+                <CardContent className="p-6 flex flex-col items-center text-center space-y-4">
+                  <Avatar className="h-20 w-20">
+                    {profile?.avatar_url && (
+                      <AvatarImage src={profile.avatar_url} alt={profile.name} />
+                    )}
+                    <AvatarFallback className="text-lg">
+                      {getInitials(profile?.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="text-base font-semibold text-neutral-950">{profile?.name}</p>
+                    <p className="text-xs text-neutral-500">
+                      @{profile?.username} · {profile?.role}
+                      {profile?.is_verified ? ' · Verified' : ''}
+                    </p>
+                    <p className="text-xs font-mono text-neutral-600 mt-1 tabular-nums">
+                      {profile?.points ?? 0} points
+                    </p>
+                  </div>
+                  <label className="w-full">
+                    <span className="tactile-button inline-flex w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-900 hover:bg-neutral-50 cursor-pointer">
+                      <Upload className="h-3.5 w-3.5" />
+                      {avatarUploading ? 'Uploading...' : 'Change profile photo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={avatarUploading}
+                      onChange={(e) => handleAvatarUpload(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">Earned Badges</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {badges.length === 0 ? (
+                    <p className="text-xs text-neutral-500">
+                      No badges awarded yet. Contribute notes, quizzes, or projects to earn badges.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {badges.map((ub) => (
+                        <div key={ub.id} className="border-b border-neutral-100 pb-2 last:border-0">
+                          <p className="text-xs font-semibold text-neutral-950">
+                            {ub.badges?.name}
+                          </p>
+                          <p className="text-xs text-neutral-500">{ub.badges?.description}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Edit Profile Form */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Academic Portfolio Details</CardTitle>
+                <CardDescription>
+                  Keep your college, branch, semester, and external portfolio links up to date.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={profileForm.handleSubmit(handleSaveProfile)} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>Full Name</Label>
+                      <Input {...profileForm.register('name')} />
+                      <FormFieldError message={profileForm.formState.errors.name?.message} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Username</Label>
+                      <Input {...profileForm.register('username')} />
+                      <FormFieldError message={profileForm.formState.errors.username?.message} />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>Headline</Label>
+                    <Input
+                      placeholder="3rd Year CSE · Systems & Distributed Computing"
+                      {...profileForm.register('headline')}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>Bio</Label>
+                    <Textarea
+                      placeholder="Interests, coursework focus, or mentorship topics..."
+                      {...profileForm.register('bio')}
+                    />
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>Board / System</Label>
+                        <NativeSelect
+                          value={selectedBoardId || ''}
+                          onChange={(e) => {
+                            profileForm.setValue('board_id', e.target.value);
+                            profileForm.setValue('college_id', '');
+                            profileForm.setValue('course_id', '');
+                          }}
+                        >
+                          <option value="">Select board</option>
+                          {boards.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.code} — {b.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label>College / Polytechnic</Label>
+                        <SearchableCombobox
+                          value={selectedCollegeId || ''}
+                          onValueChange={(next) => {
+                            profileForm.setValue('college_id', next);
+                            profileForm.setValue('course_id', '');
+                          }}
+                          options={collegeOptions}
+                          allowClear
+                          clearLabel="Clear college"
+                          placeholder="Search college by name, city, district, or code..."
+                          searchPlaceholder="Search DTE institute..."
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>Course / Department</Label>
+                        <SearchableCombobox
+                          disabled={!selectedCollegeId}
+                          value={selectedCourseId || ''}
+                          onValueChange={(next) => profileForm.setValue('course_id', next)}
+                          options={courseOptions}
+                          allowClear
+                          clearLabel="Clear course"
+                          placeholder={selectedCollegeId ? 'Select offered course...' : 'Select college first'}
+                          searchPlaceholder="Search course..."
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label>Academic Year</Label>
+                        <NativeSelect
+                          value={selectedYearId || ''}
+                          onChange={(e) => {
+                            profileForm.setValue('year_id', e.target.value);
+                            profileForm.setValue('semester_id', '');
+                          }}
+                        >
+                          <option value="">Select year</option>
+                          {diplomaYears.map((y) => (
+                            <option key={y.id} value={y.id}>
+                              {y.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label>Semester</Label>
+                        <NativeSelect
+                          value={selectedSemesterId || ''}
+                          onChange={(e) => profileForm.setValue('semester_id', e.target.value)}
+                        >
+                          <option value="">Select semester</option>
+                          {filteredSemesters.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name || s.label}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>GitHub URL</Label>
+                      <Input placeholder="https://github.com/..." {...profileForm.register('github_url')} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>LinkedIn URL</Label>
+                      <Input placeholder="https://linkedin.com/in/..." {...profileForm.register('linkedin_url')} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Website / Portfolio</Label>
+                      <Input placeholder="https://..." {...profileForm.register('portfolio_url')} />
+                    </div>
+                  </div>
+
+                  <Button type="submit" disabled={profileForm.formState.isSubmitting}>
+                    {profileForm.formState.isSubmitting ? 'Saving...' : 'Save changes'}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
+
+          {projects.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm">Your Published Projects</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {projects.map((p) => (
+                  <div key={p.id} className="rounded-lg border border-neutral-200 p-4 space-y-1">
+                    <p className="text-sm font-semibold text-neutral-950">{p.title}</p>
+                    <p className="text-xs text-neutral-500">
+                      {p.tagline} · {p.status.replace('_', ' ')}
+                    </p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="achievements" className="space-y-6">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Dialog open={achModalOpen} onOpenChange={setAchModalOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" variant="outline">
+                  <Plus className="h-4 w-4" />
+                  Add achievement
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Record achievement</DialogTitle>
+                  <DialogDescription>
+                    Add hackathon wins, scholarships, or academic honors.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={achForm.handleSubmit(handleAddAchievement)} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label>Title</Label>
+                    <Input placeholder="1st Place — National Systems Hackathon" {...achForm.register('title')} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>Issuer / Event</Label>
+                      <Input placeholder="ACM India" {...achForm.register('issuer_or_event')} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Date</Label>
+                      <Input type="date" {...achForm.register('achieved_on')} />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Proof URL (optional)</Label>
+                    <Input placeholder="https://..." {...achForm.register('proof_url')} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Description</Label>
+                    <Textarea placeholder="Context or team contribution..." {...achForm.register('description')} />
+                  </div>
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setAchModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={achForm.formState.isSubmitting}>
+                      Save achievement
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={certModalOpen} onOpenChange={setCertModalOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm">
+                  <Plus className="h-4 w-4" />
+                  Upload certificate
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Upload certificate</DialogTitle>
+                  <DialogDescription>
+                    Stored securely in the Supabase certificates bucket.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={certForm.handleSubmit(handleUploadCertificate)} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label>Certificate Title</Label>
+                    <Input placeholder="Distributed Systems Specialization" {...certForm.register('title')} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>Issuing Organization</Label>
+                      <Input placeholder="NPTEL / Coursera" {...certForm.register('issuing_organization')} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Issued On</Label>
+                      <Input type="date" {...certForm.register('issued_on')} />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Credential ID (optional)</Label>
+                    <Input placeholder="CERT-2026-8841" {...certForm.register('credential_id')} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Certificate File (PDF / Image)</Label>
+                    <Input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      onChange={(e) => setCertFile(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setCertModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={certForm.formState.isSubmitting}>
+                      Upload certificate
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
+
+          {loading ? (
+            <ListSkeleton />
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">Achievements</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {achievements.length === 0 ? (
+                    <EmptyState
+                      icon={Award}
+                      title="No achievements added"
+                      description="Document competitions, honors, and academic milestones."
+                    />
+                  ) : (
+                    <div className="divide-y divide-neutral-100">
+                      {achievements.map((a) => (
+                        <div key={a.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                          <p className="text-sm font-medium text-neutral-950">{a.title}</p>
+                          <p className="text-xs text-neutral-500">
+                            {a.issuer_or_event}
+                            {a.achieved_on ? ` · ${formatShortDate(a.achieved_on)}` : ''}
+                          </p>
+                          {a.description && (
+                            <p className="text-xs text-neutral-600">{a.description}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">Certificates</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {certificates.length === 0 ? (
+                    <EmptyState
+                      icon={FileCheck}
+                      title="No certificates uploaded"
+                      description="Upload verified certificates to display on your portfolio."
+                    />
+                  ) : (
+                    <div className="divide-y divide-neutral-100">
+                      {certificates.map((c) => (
+                        <div
+                          key={c.id}
+                          className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-neutral-950 truncate">
+                              {c.title}
+                            </p>
+                            <p className="text-xs text-neutral-500">
+                              {c.issuing_organization}
+                              {c.issued_on ? ` · ${formatShortDate(c.issued_on)}` : ''}
+                            </p>
+                          </div>
+                          {isSafeHttpUrl(c.file_url) && (
+                            <Button size="sm" variant="outline" asChild>
+                              <a href={c.file_url} target="_blank" rel="noopener noreferrer">
+                                View
+                              </a>
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="verification" className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Request Role Verification</CardTitle>
+                <CardDescription>
+                  Apply for verified Topper or Mentor status by uploading academic or industry proof.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={verForm.handleSubmit(handleSubmitVerification)}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <Label>Requested Role</Label>
+                    <NativeSelect {...verForm.register('requested_role')}>
+                      <option value="topper">Topper / Academic Senior</option>
+                      <option value="mentor">Mentor</option>
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Supporting Context</Label>
+                    <Textarea
+                      placeholder="Summarize your CGPA rank, semester honors, or mentoring background..."
+                      {...verForm.register('notes')}
+                    />
+                    <FormFieldError message={verForm.formState.errors.notes?.message} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Proof Document (Private Bucket)</Label>
+                    <Input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                  <Button type="submit" disabled={verForm.formState.isSubmitting}>
+                    Submit verification request
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Your Verification History</CardTitle>
+                <CardDescription>
+                  Current account role: <span className="font-semibold text-neutral-950">{profile?.role}</span>
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {verifications.length === 0 ? (
+                  <EmptyState
+                    icon={ShieldCheck}
+                    title="No verification requests"
+                    description="Submit proof on the left to request Topper or Mentor verification."
+                  />
+                ) : (
+                  <div className="divide-y divide-neutral-100">
+                    {verifications.map((v) => (
+                      <div key={v.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-neutral-950">
+                            Requested: {v.requested_role}
+                          </span>
+                          <span className="text-neutral-600 font-medium">
+                            Status: {v.status}
+                          </span>
+                        </div>
+                        {v.notes && <p className="text-xs text-neutral-500">{v.notes}</p>}
+                        <p className="text-[11px] text-neutral-400">
+                          Submitted {formatShortDate(v.created_at)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Admin Review Panel */}
+          {profile?.role === 'admin' && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Admin Verification Queue</CardTitle>
+                <CardDescription>
+                  Approve or decline pending mentor and topper requests.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {adminQueue.length === 0 ? (
+                  <p className="text-sm text-neutral-500">No pending verification requests.</p>
+                ) : (
+                  <div className="divide-y divide-neutral-100">
+                    {adminQueue.map((req) => (
+                      <div
+                        key={req.id}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-medium text-neutral-950">
+                            {req.profiles?.name || 'User'} (@{req.profiles?.username}) →{' '}
+                            {req.requested_role}
+                          </p>
+                          <p className="text-xs text-neutral-500">{req.notes}</p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button size="sm" onClick={() => handleAdminReview(req, 'approved')}>
+                            <Check className="h-3.5 w-3.5" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleAdminReview(req, 'rejected')}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Reject
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        {profile?.role === 'admin' && (
+          <TabsContent value="academics" className="space-y-6">
+            <AdminAcademicManager />
+          </TabsContent>
+        )}
+      </Tabs>
+    </div>
+  );
+}

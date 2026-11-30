@@ -1,0 +1,187 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from '@/src/contexts/AuthContext';
+import { ProtectedRoute, PublicOnlyRoute } from '@/src/components/auth/ProtectedRoute';
+import { LoginPage } from '@/src/pages/auth/LoginPage';
+import { SignupPage } from '@/src/pages/auth/SignupPage';
+import { ForgotPasswordPage } from '@/src/pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/src/pages/auth/ResetPasswordPage';
+import { HomePage } from '@/src/pages/HomePage';
+import { LearningHubOverviewPage } from '@/src/pages/learn/LearningHubOverviewPage';
+import { NotesPage } from '@/src/pages/learn/NotesPage';
+import { SessionsPage } from '@/src/pages/learn/SessionsPage';
+import { QuestionPapersPage } from '@/src/pages/learn/QuestionPapersPage';
+import { PreviousYearPapersPage } from '@/src/pages/learn/PreviousYearPapersPage';
+import { UnitPapersPage } from '@/src/pages/learn/UnitPapersPage';
+import { RepeatedQuestionsPage } from '@/src/pages/learn/RepeatedQuestionsPage';
+import { ImportantQuestionsPage } from '@/src/pages/learn/ImportantQuestionsPage';
+import { GuidancePage } from '@/src/pages/GuidancePage';
+import { CommunityPage } from '@/src/pages/CommunityPage';
+import { OpportunitiesPage } from '@/src/pages/OpportunitiesPage';
+import { BuildPage } from '@/src/pages/BuildPage';
+import { PracticePage } from '@/src/pages/PracticePage';
+import { ProfilePage } from '@/src/pages/ProfilePage';
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          {/* Public authentication routes */}
+          <Route
+            path="/login"
+            element={
+              <PublicOnlyRoute>
+                <LoginPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/signup"
+            element={
+              <PublicOnlyRoute>
+                <SignupPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/forgot-password"
+            element={
+              <PublicOnlyRoute>
+                <ForgotPasswordPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+          {/* Protected application routes */}
+          <Route
+            path="/home"
+            element={
+              <ProtectedRoute>
+                <HomePage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Learning Hub Routes */}
+          <Route
+            path="/learn"
+            element={
+              <ProtectedRoute>
+                <LearningHubOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/notes"
+            element={
+              <ProtectedRoute>
+                <NotesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/sessions"
+            element={
+              <ProtectedRoute>
+                <SessionsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/question-papers"
+            element={
+              <ProtectedRoute>
+                <QuestionPapersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/previous-year-papers"
+            element={
+              <ProtectedRoute>
+                <PreviousYearPapersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/unit-papers"
+            element={
+              <ProtectedRoute>
+                <UnitPapersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/repeated-questions"
+            element={
+              <ProtectedRoute>
+                <RepeatedQuestionsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/learn/important-questions"
+            element={
+              <ProtectedRoute>
+                <ImportantQuestionsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/guidance"
+            element={
+              <ProtectedRoute>
+                <GuidancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/community"
+            element={
+              <ProtectedRoute>
+                <CommunityPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/opportunities"
+            element={
+              <ProtectedRoute>
+                <OpportunitiesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/build"
+            element={
+              <ProtectedRoute>
+                <BuildPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/practice"
+            element={
+              <ProtectedRoute>
+                <PracticePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Default route */}
+          <Route path="*" element={<Navigate to="/home" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

@@ -1,0 +1,860 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Bookmark, Download, Eye, Flag, Layers, Plus, Trash2 } from 'lucide-react';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { useReferenceData } from '@/src/hooks/useReferenceData';
+import { verifyAndOpenDownload } from '@/src/lib/learningUtils';
+import { supabase, uploadFileToBucket } from '@/src/lib/supabase';
+import { isSafeHttpUrl } from '@/src/lib/utils';
+import { unitPaperSchema, validateLearningFile } from '@/src/lib/validators';
+import type { UnitPaper } from '@/src/types/database';
+import { LearnSubnav } from '@/src/components/learn/LearnSubnav';
+import { PaginationBar } from '@/src/components/learn/PaginationBar';
+import { ReportDialog } from '@/src/components/learn/ReportDialog';
+import { ResponsiveFilterBar } from '@/src/components/learn/ResponsiveFilterBar';
+import {
+  EmptyState,
+  FormFieldError,
+  ListSkeleton,
+  NoticeBanner,
+  PageHeader,
+} from '@/src/components/shared/Feedback';
+import { SearchableCombobox } from '@/src/components/shared/SearchableCombobox';
+import { Button } from '@/src/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
+import { NativeSelect } from '@/src/components/ui/select';
+
+const PAGE_SIZE = 12;
+
+export function UnitPapersPage() {
+  const { user, profile } = useAuth();
+  const {
+    boards,
+    diplomaYears,
+    semesters,
+    subjects,
+    getCollegesForBoard,
+    getCoursesForCollege,
+    getSemestersForYear,
+    getSubjectsForContext,
+  } = useReferenceData();
+  const isAdmin = profile?.role === 'admin';
+
+  const [search, setSearch] = useState('');
+  const [boardId, setBoardId] = useState('');
+  const [collegeId, setCollegeId] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const [yearFilter, setYearFilter] = useState('');
+  const [semesterId, setSemesterId] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [unitFilter, setUnitFilter] = useState('');
+  const [page, setPage] = useState(1);
+
+  const [unitPapers, setUnitPapers] = useState<UnitPaper[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalYearId, setModalYearId] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<{
+    type: string;
+    id: string;
+    title: string;
+  } | null>(null);
+
+  const filterColleges = useMemo(
+    () => getCollegesForBoard(boardId || null),
+    [boardId, getCollegesForBoard],
+  );
+  const filterCourses = useMemo(
+    () => getCoursesForCollege(collegeId || null, true),
+    [collegeId, getCoursesForCollege],
+  );
+  const filterSemesters = useMemo(
+    () => getSemestersForYear(yearFilter || null),
+    [getSemestersForYear, yearFilter],
+  );
+  const filterSubjects = useMemo(
+    () =>
+      getSubjectsForContext({
+        boardId: boardId || null,
+        courseId: branchId || null,
+        semesterId: semesterId || null,
+      }),
+    [boardId, branchId, getSubjectsForContext, semesterId],
+  );
+
+  const collegeFilterOptions = useMemo(
+    () =>
+      filterColleges.map((c) => ({
+        value: c.id,
+        label: c.name,
+        subtitle: [c.code, c.city || c.district, c.type].filter(Boolean).join(' · '),
+        keywords: [c.code, c.city, c.district, c.type].filter(Boolean).join(' '),
+      })),
+    [filterColleges],
+  );
+  const courseFilterOptions = useMemo(
+    () =>
+      filterCourses.map((b) => ({
+        value: b.id,
+        label: `${b.code} — ${b.name}`,
+        subtitle: b.category || undefined,
+        keywords: `${b.code} ${b.name} ${b.category || ''}`,
+      })),
+    [filterCourses],
+  );
+  const subjectFilterOptions = useMemo(
+    () =>
+      filterSubjects.map((s) => ({
+        value: s.id,
+        label: `${s.code} · ${s.name}`,
+        keywords: `${s.code} ${s.name}`,
+      })),
+    [filterSubjects],
+  );
+
+  const loadBookmarks = useCallback(async () => {
+    if (!supabase || !user?.id) return;
+    const { data, error: bmErr } = await supabase
+      .from('learning_bookmarks')
+      .select('target_id')
+      .eq('user_id', user.id)
+      .eq('target_type', 'unit_paper');
+    if (bmErr) {
+      setError(bmErr.message);
+      return;
+    }
+    setBookmarkedIds(new Set((data ?? []).map((r) => r.target_id as string)));
+  }, [user?.id]);
+
+  const loadUnitPapers = useCallback(async () => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      let query = supabase
+        .from('unit_papers')
+        .select(
+          '*, colleges(*), boards(*), branches(*), semesters(*), subjects(*), profiles(id, name, username)',
+          { count: 'exact' },
+        );
+
+      if (boardId) query = query.eq('board_id', boardId);
+      if (collegeId) query = query.eq('college_id', collegeId);
+      if (branchId) query = query.eq('branch_id', branchId);
+      if (semesterId) {
+        query = query.eq('semester_id', semesterId);
+      } else if (yearFilter) {
+        const yearSemIds = getSemestersForYear(yearFilter).map((s) => s.id);
+        if (yearSemIds.length === 0) {
+          setUnitPapers([]);
+          setTotalCount(0);
+          setLoading(false);
+          return;
+        }
+        query = query.in('semester_id', yearSemIds);
+      }
+      if (subjectId) query = query.eq('subject_id', subjectId);
+      if (unitFilter) query = query.eq('unit_number', Number(unitFilter));
+      if (search.trim()) query = query.ilike('title', `%${search.trim()}%`);
+
+      const from = (page - 1) * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      const { data, count, error: qErr } = await query
+        .order('unit_number', { ascending: true })
+        .order('created_at', { ascending: false })
+        .range(from, to);
+
+      if (qErr) throw qErr;
+      const total = count ?? 0;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page > totalPages && total > 0) {
+        setPage(totalPages);
+        return;
+      }
+
+      setUnitPapers((data as UnitPaper[]) ?? []);
+      setTotalCount(total);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load unit papers');
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    boardId,
+    branchId,
+    collegeId,
+    getSemestersForYear,
+    page,
+    search,
+    semesterId,
+    subjectId,
+    unitFilter,
+    yearFilter,
+  ]);
+
+  useEffect(() => {
+    void loadBookmarks();
+  }, [loadBookmarks]);
+
+  useEffect(() => {
+    void loadUnitPapers();
+  }, [loadUnitPapers]);
+
+  const form = useForm<z.infer<typeof unitPaperSchema>>({
+    resolver: zodResolver(unitPaperSchema) as never,
+    defaultValues: {
+      unit_number: 1,
+      board_id: profile?.board_id || '',
+      college_id: profile?.college_id || '',
+      branch_id: profile?.branch_id || '',
+      semester_id: profile?.semester_id || '',
+    },
+  });
+
+  const modalBoardId = form.watch('board_id') || '';
+  const modalCollegeId = form.watch('college_id') || '';
+  const modalBranchId = form.watch('branch_id') || '';
+  const modalSemesterId = form.watch('semester_id') || '';
+
+  const modalColleges = useMemo(
+    () => getCollegesForBoard(modalBoardId || null),
+    [getCollegesForBoard, modalBoardId],
+  );
+  const modalCourses = useMemo(
+    () => getCoursesForCollege(modalCollegeId || null, true),
+    [getCoursesForCollege, modalCollegeId],
+  );
+  const modalSemesters = useMemo(
+    () => getSemestersForYear(modalYearId || null),
+    [getSemestersForYear, modalYearId],
+  );
+  const modalSubjects = useMemo(
+    () =>
+      getSubjectsForContext({
+        boardId: modalBoardId || null,
+        courseId: modalBranchId || null,
+        semesterId: modalSemesterId || null,
+      }),
+    [getSubjectsForContext, modalBoardId, modalBranchId, modalSemesterId],
+  );
+
+  const modalCollegeOptions = useMemo(
+    () =>
+      modalColleges.map((c) => ({
+        value: c.id,
+        label: c.name,
+        subtitle: [c.code, c.city || c.district, c.type].filter(Boolean).join(' · '),
+        keywords: [c.code, c.city, c.district, c.type].filter(Boolean).join(' '),
+      })),
+    [modalColleges],
+  );
+  const modalCourseOptions = useMemo(
+    () =>
+      modalCourses.map((b) => ({
+        value: b.id,
+        label: `${b.code} — ${b.name}`,
+        subtitle: b.category || undefined,
+        keywords: `${b.code} ${b.name} ${b.category || ''}`,
+      })),
+    [modalCourses],
+  );
+  const modalSubjectOptions = useMemo(
+    () =>
+      modalSubjects.map((s) => ({
+        value: s.id,
+        label: `${s.code} · ${s.name}`,
+        keywords: `${s.code} ${s.name}`,
+      })),
+    [modalSubjects],
+  );
+
+  const openUploadModal = () => {
+    const initSem = profile?.semester_id || '';
+    const initYear = profile?.year_id || semesters.find((s) => s.id === initSem)?.year_id || '';
+    setModalYearId(initYear);
+    setSelectedFile(null);
+    setFileError(null);
+    form.reset({
+      title: '',
+      unit_number: 1,
+      board_id: profile?.board_id || '',
+      college_id: profile?.college_id || '',
+      branch_id: profile?.branch_id || '',
+      semester_id: initSem,
+      subject_id: '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleUploadUnitPaper = async (values: z.infer<typeof unitPaperSchema>) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    setSuccess(null);
+
+    const validationMsg = validateLearningFile(selectedFile);
+    if (validationMsg) {
+      setFileError(validationMsg);
+      return;
+    }
+
+    try {
+      const uploaded = await uploadFileToBucket('question-papers', user.id, selectedFile!);
+      const subjectObj = subjects.find((s) => s.id === values.subject_id);
+      const { error: insErr } = await supabase.from('unit_papers').insert({
+        title: values.title,
+        college_id: values.college_id || null,
+        board_id: values.board_id || null,
+        branch_id: values.branch_id || subjectObj?.branch_id || null,
+        semester_id: values.semester_id || subjectObj?.semester_id || null,
+        subject_id: values.subject_id,
+        unit_number: values.unit_number,
+        file_path: uploaded.path,
+        file_url: uploaded.url,
+        file_name: selectedFile!.name,
+        uploaded_by: user.id,
+      });
+      if (insErr) throw insErr;
+
+      form.reset({ unit_number: 1 });
+      setSelectedFile(null);
+      setFileError(null);
+      setModalOpen(false);
+      setSuccess('Unit paper uploaded.');
+      await loadUnitPapers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload unit paper');
+    }
+  };
+
+  const handleToggleBookmark = async (paperId: string) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    const isBookmarked = bookmarkedIds.has(paperId);
+    try {
+      if (isBookmarked) {
+        const { error: delErr } = await supabase
+          .from('learning_bookmarks')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('target_type', 'unit_paper')
+          .eq('target_id', paperId);
+        if (delErr) throw delErr;
+        setBookmarkedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(paperId);
+          return next;
+        });
+      } else {
+        const { error: insErr } = await supabase.from('learning_bookmarks').insert({
+          user_id: user.id,
+          target_type: 'unit_paper',
+          target_id: paperId,
+        });
+        if (insErr) throw insErr;
+        setBookmarkedIds((prev) => new Set(prev).add(paperId));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update bookmark');
+    }
+  };
+
+  const handleDownload = async (up: UnitPaper) => {
+    if (!supabase || !up.file_url) return;
+    setError(null);
+    try {
+      await verifyAndOpenDownload(up.file_url, up.file_name || undefined);
+      const { error: rpcErr } = await supabase.rpc('increment_unit_paper_downloads', {
+        p_paper_id: up.id,
+      });
+      if (!rpcErr) {
+        setUnitPapers((prev) =>
+          prev.map((item) =>
+            item.id === up.id ? { ...item, downloads_count: item.downloads_count + 1 } : item,
+          ),
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to download unit paper');
+    }
+  };
+
+  const handleDelete = async (up: UnitPaper) => {
+    if (!supabase) return;
+    setError(null);
+    try {
+      const { error: delErr } = await supabase.from('unit_papers').delete().eq('id', up.id);
+      if (delErr) throw delErr;
+      if (up.file_path) {
+        await supabase.storage.from('question-papers').remove([up.file_path]);
+      }
+      setSuccess('Unit paper deleted.');
+      await loadUnitPapers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete unit paper');
+    }
+  };
+
+  const activeFilterCount = [
+    boardId,
+    collegeId,
+    branchId,
+    yearFilter,
+    semesterId,
+    subjectId,
+    unitFilter,
+  ].filter(Boolean).length;
+
+  const resetFilters = () => {
+    setSearch('');
+    setBoardId('');
+    setCollegeId('');
+    setBranchId('');
+    setYearFilter('');
+    setSemesterId('');
+    setSubjectId('');
+    setUnitFilter('');
+    setPage(1);
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Unit Papers"
+        description="Unit-wise practice papers and module tests organized by subject, unit, course, and semester."
+        action={
+          <Button size="sm" onClick={openUploadModal}>
+            <Plus className="h-4 w-4" />
+            Upload unit paper
+          </Button>
+        }
+      />
+
+      <LearnSubnav />
+
+      {error && <NoticeBanner tone="error" message={error} />}
+      {success && <NoticeBanner tone="success" message={success} />}
+
+      <ResponsiveFilterBar
+        search={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search unit papers by title..."
+        activeFilterCount={activeFilterCount}
+        onReset={resetFilters}
+      >
+        <NativeSelect
+          value={boardId}
+          onChange={(e) => {
+            setBoardId(e.target.value);
+            setCollegeId('');
+            setBranchId('');
+            setSubjectId('');
+            setPage(1);
+          }}
+        >
+          <option value="">All Boards</option>
+          {boards.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.code} — {b.name}
+            </option>
+          ))}
+        </NativeSelect>
+
+        <SearchableCombobox
+          value={collegeId}
+          onValueChange={(val) => {
+            setCollegeId(val);
+            if (val) {
+              const allowed = new Set(getCoursesForCollege(val, false).map((c) => c.id));
+              if (branchId && !allowed.has(branchId)) {
+                setBranchId('');
+                setSubjectId('');
+              }
+            }
+            setPage(1);
+          }}
+          options={collegeFilterOptions}
+          placeholder="All Colleges / Institutes"
+          searchPlaceholder="Search college, city, or code..."
+          allowClear
+          clearLabel="All Colleges"
+        />
+
+        <SearchableCombobox
+          value={branchId}
+          onValueChange={(val) => {
+            setBranchId(val);
+            setSubjectId('');
+            setPage(1);
+          }}
+          options={courseFilterOptions}
+          placeholder={collegeId ? 'Offered Courses' : 'All Courses / Branches'}
+          searchPlaceholder="Search course..."
+          allowClear
+          clearLabel={collegeId ? 'All Offered Courses' : 'All Courses'}
+        />
+
+        <NativeSelect
+          value={yearFilter}
+          onChange={(e) => {
+            setYearFilter(e.target.value);
+            setSemesterId('');
+            setSubjectId('');
+            setPage(1);
+          }}
+        >
+          <option value="">All Years</option>
+          {diplomaYears.map((y) => (
+            <option key={y.id} value={y.id}>
+              {y.name}
+            </option>
+          ))}
+        </NativeSelect>
+
+        <NativeSelect
+          value={semesterId}
+          onChange={(e) => {
+            setSemesterId(e.target.value);
+            setSubjectId('');
+            setPage(1);
+          }}
+        >
+          <option value="">All Semesters</option>
+          {filterSemesters.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </NativeSelect>
+
+        <SearchableCombobox
+          value={subjectId}
+          onValueChange={(val) => {
+            setSubjectId(val);
+            setPage(1);
+          }}
+          options={subjectFilterOptions}
+          placeholder="All Subjects"
+          searchPlaceholder="Search subject..."
+          emptyMessage="No subjects added for this filter yet."
+          allowClear
+          clearLabel="All Subjects"
+        />
+
+        <NativeSelect
+          value={unitFilter}
+          onChange={(e) => {
+            setUnitFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">All Units</option>
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((u) => (
+            <option key={u} value={u}>
+              Unit {u}
+            </option>
+          ))}
+        </NativeSelect>
+      </ResponsiveFilterBar>
+
+      {loading ? (
+        <ListSkeleton rows={4} />
+      ) : unitPapers.length === 0 ? (
+        <EmptyState
+          icon={Layers}
+          title="No unit papers found"
+          description="Upload unit-wise module papers or adjust your subject and unit filters."
+        />
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {unitPapers.map((up) => {
+              const isOwner = up.uploaded_by === user?.id;
+              const isBookmarked = bookmarkedIds.has(up.id);
+              return (
+                <Card key={up.id}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <CardTitle>{up.title}</CardTitle>
+                        <CardDescription>
+                          {up.subjects ? `${up.subjects.code} · ${up.subjects.name}` : 'Subject'} ·
+                          Unit <span className="tabular-nums">{up.unit_number}</span>
+                        </CardDescription>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBookmark(up.id)}
+                          className={`rounded-md p-1.5 cursor-pointer ${
+                            isBookmarked
+                              ? 'bg-neutral-900 text-white'
+                              : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-950'
+                          }`}
+                          title="Bookmark unit paper"
+                        >
+                          <Bookmark className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReportTarget({
+                              type: 'unit_paper',
+                              id: up.id,
+                              title: up.title,
+                            })
+                          }
+                          className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-950 cursor-pointer"
+                          title="Report unit paper"
+                        >
+                          <Flag className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <p className="text-xs text-neutral-500">
+                      {[up.branches?.code, up.semesters?.label, up.boards?.code]
+                        .filter(Boolean)
+                        .join(' · ') || 'Module Assessment'}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-100">
+                      <span className="text-xs text-neutral-500 tabular-nums truncate">
+                        {up.downloads_count} downloads · {up.file_name}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(isOwner || isAdmin) && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(up)}
+                            className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950 cursor-pointer"
+                            title="Delete"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {isSafeHttpUrl(up.file_url) && (
+                          <>
+                            <Button size="sm" variant="outline" asChild>
+                              <a href={up.file_url} target="_blank" rel="noopener noreferrer">
+                                <Eye className="h-3.5 w-3.5" />
+                                View
+                              </a>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleDownload(up)}
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Download
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          <PaginationBar
+            page={page}
+            pageSize={PAGE_SIZE}
+            totalCount={totalCount}
+            onPageChange={setPage}
+          />
+        </div>
+      )}
+
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Upload unit paper</DialogTitle>
+            <DialogDescription>
+              Share unit tests or topic-specific practice sets in Supabase Storage.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={form.handleSubmit(handleUploadUnitPaper)} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Title</Label>
+              <Input placeholder="Unit 4: Relational Algebra & SQL Set" {...form.register('title')} />
+              <FormFieldError message={form.formState.errors.title?.message} />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Board (optional)</Label>
+                <NativeSelect
+                  value={modalBoardId}
+                  onChange={(e) => {
+                    form.setValue('board_id', e.target.value);
+                    form.setValue('college_id', '');
+                    form.setValue('branch_id', '');
+                    form.setValue('subject_id', '');
+                  }}
+                >
+                  <option value="">Any Board</option>
+                  {boards.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.code} — {b.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="space-y-1.5">
+                <Label>College (optional)</Label>
+                <SearchableCombobox
+                  value={modalCollegeId}
+                  onValueChange={(val) => {
+                    form.setValue('college_id', val);
+                    if (val) {
+                      const allowed = new Set(getCoursesForCollege(val, false).map((c) => c.id));
+                      if (modalBranchId && !allowed.has(modalBranchId)) {
+                        form.setValue('branch_id', '');
+                        form.setValue('subject_id', '');
+                      }
+                    }
+                  }}
+                  options={modalCollegeOptions}
+                  placeholder="Any College"
+                  searchPlaceholder="Search college, city, or code..."
+                  allowClear
+                  clearLabel="Any College"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label>Course / Branch</Label>
+                <SearchableCombobox
+                  value={modalBranchId}
+                  onValueChange={(val) => {
+                    form.setValue('branch_id', val);
+                    form.setValue('subject_id', '');
+                  }}
+                  options={modalCourseOptions}
+                  placeholder={modalCollegeId ? 'Offered Course' : 'Any Course'}
+                  searchPlaceholder="Search course..."
+                  allowClear
+                  clearLabel="Any Course"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Academic Year</Label>
+                <NativeSelect
+                  value={modalYearId}
+                  onChange={(e) => {
+                    setModalYearId(e.target.value);
+                    form.setValue('semester_id', '');
+                    form.setValue('subject_id', '');
+                  }}
+                >
+                  <option value="">All Years</option>
+                  {diplomaYears.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Semester</Label>
+                <NativeSelect
+                  value={modalSemesterId}
+                  onChange={(e) => {
+                    form.setValue('semester_id', e.target.value);
+                    form.setValue('subject_id', '');
+                  }}
+                >
+                  <option value="">Any Semester</option>
+                  {modalSemesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Subject</Label>
+                <SearchableCombobox
+                  value={form.watch('subject_id') || ''}
+                  onValueChange={(val) => form.setValue('subject_id', val, { shouldValidate: true })}
+                  options={modalSubjectOptions}
+                  placeholder={
+                    subjects.length === 0 ? 'No subjects configured yet' : 'Select subject'
+                  }
+                  searchPlaceholder="Search subject..."
+                  emptyMessage="No subjects matching selected context."
+                />
+                <FormFieldError message={form.formState.errors.subject_id?.message} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Unit Number</Label>
+                <Input type="number" min={1} max={10} {...form.register('unit_number')} />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>File (PDF / Image, max 15 MB)</Label>
+              <Input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  setSelectedFile(file);
+                  setFileError(file ? validateLearningFile(file) : null);
+                }}
+              />
+              <FormFieldError message={fileError ?? undefined} />
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? 'Uploading...' : 'Upload'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ReportDialog
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onReported={() => setSuccess('Report submitted for review.')}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,913 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import {
+  Ban,
+  ExternalLink,
+  Flag,
+  MessageSquare,
+  Plus,
+  Search,
+  Send,
+  Users,
+} from 'lucide-react';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { useReferenceData } from '@/src/hooks/useReferenceData';
+import { supabase } from '@/src/lib/supabase';
+import { formatDateTime, formatShortDate, getInitials, isSafeHttpUrl } from '@/src/lib/utils';
+import { communitySchema, postSchema } from '@/src/lib/validators';
+import type {
+  Block,
+  Community,
+  CommunityComment,
+  CommunityPost,
+  Conversation,
+  Message,
+  Profile,
+} from '@/src/types/database';
+import { EmptyState, FormFieldError, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
+import { SearchableCombobox } from '@/src/components/shared/SearchableCombobox';
+import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
+import { Button } from '@/src/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/src/components/ui/dialog';
+import { Input, Textarea } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
+import { NativeSelect } from '@/src/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+
+type CommunityTab = 'communities' | 'feed' | 'students' | 'messages';
+
+export function CommunityPage() {
+  const { user, profile } = useAuth();
+  const { colleges } = useReferenceData();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialTab = (searchParams.get('tab') as CommunityTab) || 'communities';
+  const [tab, setTab] = useState<CommunityTab>(initialTab);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Data states
+  const [communities, setCommunities] = useState<Community[]>([]);
+  const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const [commentsByPost, setCommentsByPost] = useState<Record<string, CommunityComment[]>>({});
+  const [students, setStudents] = useState<Profile[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [messageInput, setMessageInput] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
+
+  // Filters & drafts
+  const [studentQuery, setStudentQuery] = useState('');
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commModalOpen, setCommModalOpen] = useState(false);
+  const [postModalOpen, setPostModalOpen] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  const isAdmin = profile?.role === 'admin';
+
+  const loadCommunityData = useCallback(async () => {
+    if (!supabase || !user?.id) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const [commRes, postRes, commentRes, studRes, blockRes, convRes] = await Promise.all([
+        supabase
+          .from('communities')
+          .select('*, colleges(*)')
+          .eq('is_active', true)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('community_posts')
+          .select('*, profiles(id, name, username, role, avatar_url), communities(id, name)')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('community_comments')
+          .select('*, profiles(id, name, username, role)')
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('profiles')
+          .select('*, colleges(*), branches(*), semesters(*)')
+          .order('name', { ascending: true }),
+        supabase.from('blocks').select('*').eq('blocker_id', user.id),
+        supabase
+          .from('conversations')
+          .select(
+            '*, participant_one:profiles!conversations_participant_one_id_fkey(id, name, username, role, avatar_url), participant_two:profiles!conversations_participant_two_id_fkey(id, name, username, role, avatar_url)',
+          )
+          .or(`participant_one_id.eq.${user.id},participant_two_id.eq.${user.id}`)
+          .order('last_message_at', { ascending: false }),
+      ]);
+
+      if (commRes.error) throw commRes.error;
+      if (postRes.error) throw postRes.error;
+      if (commentRes.error) throw commentRes.error;
+      if (studRes.error) throw studRes.error;
+      if (blockRes.error) throw blockRes.error;
+      if (convRes.error) throw convRes.error;
+
+      setCommunities((commRes.data as Community[]) ?? []);
+      setPosts((postRes.data as CommunityPost[]) ?? []);
+
+      const grouped: Record<string, CommunityComment[]> = {};
+      for (const c of (commentRes.data as CommunityComment[]) ?? []) {
+        if (!grouped[c.post_id]) grouped[c.post_id] = [];
+        grouped[c.post_id].push(c);
+      }
+      setCommentsByPost(grouped);
+
+      setStudents((studRes.data as Profile[]) ?? []);
+      setBlocks((blockRes.data as Block[]) ?? []);
+      const convList = (convRes.data as Conversation[]) ?? [];
+      setConversations(convList);
+      if (convList.length > 0 && !activeConversationId) {
+        setActiveConversationId(convList[0].id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load community data');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeConversationId, user?.id]);
+
+  useEffect(() => {
+    void loadCommunityData();
+  }, [loadCommunityData]);
+
+  // Open or create 1-to-1 conversation if ?peer=userId is passed
+  const openOrCreateDirectConversation = useCallback(
+    async (peerId: string) => {
+      if (!supabase || !user?.id || peerId === user.id) return;
+      setError(null);
+      try {
+        const existing = conversations.find(
+          (c) =>
+            (c.participant_one_id === user.id && c.participant_two_id === peerId) ||
+            (c.participant_two_id === user.id && c.participant_one_id === peerId),
+        );
+        if (existing) {
+          setActiveConversationId(existing.id);
+          setTab('messages');
+          return;
+        }
+
+        const [p1, p2] = user.id < peerId ? [user.id, peerId] : [peerId, user.id];
+        const { data: created, error: createErr } = await supabase
+          .from('conversations')
+          .insert({
+            participant_one_id: p1,
+            participant_two_id: p2,
+          })
+          .select(
+            '*, participant_one:profiles!conversations_participant_one_id_fkey(id, name, username, role, avatar_url), participant_two:profiles!conversations_participant_two_id_fkey(id, name, username, role, avatar_url)',
+          )
+          .single();
+
+        if (createErr) throw createErr;
+        const conv = created as Conversation;
+        setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)]);
+        setActiveConversationId(conv.id);
+        setTab('messages');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to start 1-to-1 conversation');
+      }
+    },
+    [conversations, user?.id],
+  );
+
+  useEffect(() => {
+    const peerParam = searchParams.get('peer');
+    const tabParam = searchParams.get('tab') as CommunityTab | null;
+    if (tabParam && ['communities', 'feed', 'students', 'messages'].includes(tabParam)) {
+      setTab(tabParam);
+    }
+    if (peerParam && user?.id && !loading) {
+      void openOrCreateDirectConversation(peerParam);
+      setSearchParams({ tab: 'messages' }, { replace: true });
+    }
+  }, [loading, openOrCreateDirectConversation, searchParams, setSearchParams, user?.id]);
+
+  // Load messages for active 1-to-1 conversation
+  useEffect(() => {
+    if (!supabase || !activeConversationId) {
+      setMessages([]);
+      return;
+    }
+
+    let cancelled = false;
+    supabase
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', activeConversationId)
+      .order('created_at', { ascending: true })
+      .then(({ data, error: msgErr }) => {
+        if (cancelled) return;
+        if (msgErr) {
+          setError(msgErr.message);
+          return;
+        }
+        setMessages((data as Message[]) ?? []);
+      });
+
+    // Supabase Realtime subscription for 1-to-1 messages
+    const channel = supabase
+      .channel(`messages:${activeConversationId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${activeConversationId}`,
+        },
+        (payload) => {
+          const incoming = payload.new as Message;
+          setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      void supabase?.removeChannel(channel);
+    };
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
+
+  const commForm = useForm<z.infer<typeof communitySchema>>({
+    resolver: zodResolver(communitySchema) as never,
+  });
+
+  const postForm = useForm<z.infer<typeof postSchema>>({
+    resolver: zodResolver(postSchema) as never,
+    defaultValues: { post_type: 'discussion' },
+  });
+
+  const handleCreateCommunity = async (values: z.infer<typeof communitySchema>) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    try {
+      const { error: insertErr } = await supabase.from('communities').insert({
+        name: values.name,
+        description: values.description,
+        college_id: values.college_id || null,
+        whatsapp_link: values.whatsapp_link,
+        created_by: user.id,
+      });
+      if (insertErr) throw insertErr;
+      commForm.reset();
+      setCommModalOpen(false);
+      await loadCommunityData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create community');
+    }
+  };
+
+  const handleCreatePost = async (values: z.infer<typeof postSchema>) => {
+    if (!supabase || !user?.id) return;
+    setError(null);
+    try {
+      const { error: insertErr } = await supabase.from('community_posts').insert({
+        title: values.title,
+        content: values.content,
+        post_type: values.post_type,
+        community_id: values.community_id || null,
+        author_id: user.id,
+      });
+      if (insertErr) throw insertErr;
+      postForm.reset();
+      setPostModalOpen(false);
+      await loadCommunityData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to publish post');
+    }
+  };
+
+  const handleAddComment = async (postId: string) => {
+    if (!supabase || !user?.id) return;
+    const text = (commentDrafts[postId] || '').trim();
+    if (!text) return;
+    try {
+      const { error: insertErr } = await supabase.from('community_comments').insert({
+        post_id: postId,
+        author_id: user.id,
+        content: text,
+      });
+      if (insertErr) throw insertErr;
+      setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+      await loadCommunityData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add comment');
+    }
+  };
+
+  const handleToggleBlock = async (targetUserId: string) => {
+    if (!supabase || !user?.id) return;
+    const isBlocked = blocks.some((b) => b.blocked_id === targetUserId);
+    try {
+      if (isBlocked) {
+        await supabase
+          .from('blocks')
+          .delete()
+          .eq('blocker_id', user.id)
+          .eq('blocked_id', targetUserId);
+      } else {
+        await supabase.from('blocks').insert({
+          blocker_id: user.id,
+          blocked_id: targetUserId,
+        });
+      }
+      await loadCommunityData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update block list');
+    }
+  };
+
+  const handleReportPost = async (postId: string) => {
+    if (!supabase || !user?.id) return;
+    try {
+      await supabase.from('reports').insert({
+        reporter_id: user.id,
+        target_type: 'community_post',
+        target_id: postId,
+        reason: 'Reported by community member for review',
+      });
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit report');
+    }
+  };
+
+  const handleSendDirectMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !user?.id || !activeConversationId) return;
+    const text = messageInput.trim();
+    if (!text) return;
+    setSendingMsg(true);
+    try {
+      const { error: sendErr } = await supabase.from('messages').insert({
+        conversation_id: activeConversationId,
+        sender_id: user.id,
+        content: text,
+      });
+      if (sendErr) throw sendErr;
+      setMessageInput('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send message');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
+  const filteredStudents = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    return students.filter((s) => {
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.username.toLowerCase().includes(q) ||
+        (s.colleges?.name || '').toLowerCase().includes(q) ||
+        (s.branches?.code || '').toLowerCase().includes(q)
+      );
+    });
+  }, [studentQuery, students]);
+
+  const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
+  const activePeer =
+    activeConversation && user?.id
+      ? activeConversation.participant_one_id === user.id
+        ? activeConversation.participant_two
+        : activeConversation.participant_one
+      : null;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Community"
+        description="Join official college WhatsApp groups, discuss in the feed, find peers, and chat 1-to-1."
+        action={
+          <div className="flex items-center gap-2">
+            {tab === 'communities' && isAdmin && (
+              <Dialog open={commModalOpen} onOpenChange={setCommModalOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm">
+                    <Plus className="h-4 w-4" />
+                    Add college group
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Add college WhatsApp community</DialogTitle>
+                    <DialogDescription>
+                      Provide an official WhatsApp group invite link for students to join externally.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={commForm.handleSubmit(handleCreateCommunity)} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label>Community Name</Label>
+                      <Input placeholder="IIT Delhi CSE Batch 2027" {...commForm.register('name')} />
+                      <FormFieldError message={commForm.formState.errors.name?.message} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>College</Label>
+                      <SearchableCombobox
+                        value={commForm.watch('college_id') || ''}
+                        onValueChange={(val) => commForm.setValue('college_id', val)}
+                        options={colleges.map((c) => ({
+                          value: c.id,
+                          label: c.name,
+                          subtitle: [c.code, c.city || c.district, c.type].filter(Boolean).join(' · '),
+                          keywords: [c.code, c.city, c.district, c.type].filter(Boolean).join(' '),
+                        }))}
+                        placeholder="All / Multi-campus"
+                        searchPlaceholder="Search college, city, or code..."
+                        allowClear
+                        clearLabel="All / Multi-campus"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>WhatsApp Group Invite Link</Label>
+                      <Input
+                        placeholder="https://chat.whatsapp.com/..."
+                        {...commForm.register('whatsapp_link')}
+                      />
+                      <FormFieldError message={commForm.formState.errors.whatsapp_link?.message} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Description</Label>
+                      <Textarea
+                        placeholder="Course updates, exam reminders, and peer coordination..."
+                        {...commForm.register('description')}
+                      />
+                      <FormFieldError message={commForm.formState.errors.description?.message} />
+                    </div>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setCommModalOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={commForm.formState.isSubmitting}>
+                        Save community
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            )}
+
+            {tab === 'feed' && (
+              <Dialog open={postModalOpen} onOpenChange={setPostModalOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm">
+                    <Plus className="h-4 w-4" />
+                    New post
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create feed post</DialogTitle>
+                    <DialogDescription>
+                      Start an academic discussion, ask a doubt, or share a study tip.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={postForm.handleSubmit(handleCreatePost)} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label>Title</Label>
+                      <Input placeholder="Best reference for Dynamic Programming?" {...postForm.register('title')} />
+                      <FormFieldError message={postForm.formState.errors.title?.message} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>Category</Label>
+                        <NativeSelect {...postForm.register('post_type')}>
+                          <option value="discussion">Discussion</option>
+                          <option value="question">Question</option>
+                          <option value="resource">Resource</option>
+                        </NativeSelect>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>College Community (optional)</Label>
+                        <NativeSelect {...postForm.register('community_id')}>
+                          <option value="">General Feed</option>
+                          {communities.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Body</Label>
+                      <Textarea placeholder="Share full context..." {...postForm.register('content')} />
+                      <FormFieldError message={postForm.formState.errors.content?.message} />
+                    </div>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setPostModalOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={postForm.formState.isSubmitting}>
+                        Publish post
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
+        }
+      />
+
+      {error && <NoticeBanner tone="error" message={error} />}
+
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          const next = v as CommunityTab;
+          setTab(next);
+          setSearchParams({ tab: next }, { replace: true });
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="communities">College Communities</TabsTrigger>
+          <TabsTrigger value="feed">Feed</TabsTrigger>
+          <TabsTrigger value="students">Students</TabsTrigger>
+          <TabsTrigger value="messages">Messages</TabsTrigger>
+        </TabsList>
+
+        {/* College Communities (External WhatsApp links managed by admins) */}
+        <TabsContent value="communities">
+          {loading ? (
+            <ListSkeleton />
+          ) : communities.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No college communities added yet"
+              description="Admins can publish verified WhatsApp group invite links for each college."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {communities.map((comm) => (
+                <Card key={comm.id}>
+                  <CardHeader className="pb-2">
+                    <CardTitle>{comm.name}</CardTitle>
+                    <CardDescription>
+                      {comm.colleges?.name || 'Cross-campus Community'} · External WhatsApp Group
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <p className="text-sm text-neutral-600">{comm.description}</p>
+                    <div className="flex items-center justify-between pt-2 border-t border-neutral-100">
+                      <span className="text-xs text-neutral-400">Admin-verified link</span>
+                      {isSafeHttpUrl(comm.whatsapp_link) && (
+                        <Button size="sm" asChild>
+                          <a href={comm.whatsapp_link} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Join WhatsApp Group
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Academic Feed */}
+        <TabsContent value="feed">
+          {loading ? (
+            <ListSkeleton />
+          ) : posts.length === 0 ? (
+            <EmptyState
+              icon={MessageSquare}
+              title="No posts in the feed yet"
+              description="Start a conversation or ask a question to collaborate with peers."
+            />
+          ) : (
+            <div className="space-y-4">
+              {posts.map((post) => {
+                const postComments = commentsByPost[post.id] ?? [];
+                return (
+                  <Card key={post.id}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <CardTitle>{post.title}</CardTitle>
+                          <CardDescription>
+                            {post.profiles?.name || 'Student'} (@{post.profiles?.username || 'user'}) ·{' '}
+                            {post.post_type} · {formatShortDate(post.created_at)}
+                          </CardDescription>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleReportPost(post.id)}
+                          className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
+                          title="Report post"
+                        >
+                          <Flag className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <p className="text-sm text-neutral-700 whitespace-pre-line leading-relaxed">
+                        {post.content}
+                      </p>
+
+                      {/* Comments */}
+                      <div className="pt-3 border-t border-neutral-100 space-y-3">
+                        {postComments.length > 0 && (
+                          <div className="space-y-2">
+                            {postComments.map((c) => (
+                              <div
+                                key={c.id}
+                                className="rounded-lg bg-neutral-50 border border-neutral-200/70 px-3 py-2 text-xs"
+                              >
+                                <span className="font-semibold text-neutral-900">
+                                  {c.profiles?.name || 'Peer'}
+                                </span>{' '}
+                                <span className="text-neutral-400">
+                                  · {formatShortDate(c.created_at)}
+                                </span>
+                                <p className="mt-1 text-neutral-700 text-sm">{c.content}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex gap-2">
+                          <Input
+                            value={commentDrafts[post.id] || ''}
+                            onChange={(e) =>
+                              setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                            }
+                            placeholder="Write a reply..."
+                            className="h-9 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleAddComment(post.id)}
+                          >
+                            Reply
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Students Directory */}
+        <TabsContent value="students" className="space-y-4">
+          <div className="relative max-w-md">
+            <Search className="h-4 w-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={studentQuery}
+              onChange={(e) => setStudentQuery(e.target.value)}
+              placeholder="Search students by name, username, college, or branch..."
+              className="pl-9"
+            />
+          </div>
+
+          {loading ? (
+            <ListSkeleton />
+          ) : filteredStudents.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No matching students"
+              description="Try another search term."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredStudents.map((stud) => {
+                const isBlocked = blocks.some((b) => b.blocked_id === stud.id);
+                return (
+                  <Card key={stud.id}>
+                    <CardContent className="p-5 space-y-4">
+                      <div className="flex items-start gap-3">
+                        <Avatar className="h-10 w-10">
+                          {stud.avatar_url && <AvatarImage src={stud.avatar_url} alt={stud.name} />}
+                          <AvatarFallback>{getInitials(stud.name)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-neutral-950 truncate">
+                            {stud.name}
+                          </p>
+                          <p className="text-xs text-neutral-500 truncate">
+                            @{stud.username} · {stud.role}
+                          </p>
+                          <p className="text-xs text-neutral-500 truncate mt-0.5">
+                            {[
+                              stud.colleges?.short_name || stud.colleges?.name,
+                              stud.branches?.code,
+                              stud.semesters?.label,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                      </div>
+
+                      {stud.id !== user?.id && (
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-neutral-100">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isBlocked}
+                            onClick={() => openOrCreateDirectConversation(stud.id)}
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            Message
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleToggleBlock(stud.id)}
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            {isBlocked ? 'Unblock' : 'Block'}
+                          </Button>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Native 1-to-1 Messaging ONLY (Supabase Realtime) */}
+        <TabsContent value="messages">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[520px]">
+            {/* Conversations List */}
+            <Card className="lg:col-span-1 flex flex-col">
+              <CardHeader className="pb-3 border-b border-neutral-100">
+                <CardTitle className="text-sm">Direct Messages (1-to-1)</CardTitle>
+                <CardDescription>Private peer and mentor conversations</CardDescription>
+              </CardHeader>
+              <CardContent className="p-2 flex-1 overflow-y-auto">
+                {conversations.length === 0 ? (
+                  <p className="text-xs text-neutral-500 p-4 text-center">
+                    No conversations yet. Select a peer in Students or Guidance to message them.
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {conversations.map((conv) => {
+                      const peer =
+                        conv.participant_one_id === user?.id
+                          ? conv.participant_two
+                          : conv.participant_one;
+                      const isActive = conv.id === activeConversationId;
+                      return (
+                        <button
+                          key={conv.id}
+                          type="button"
+                          onClick={() => setActiveConversationId(conv.id)}
+                          className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-neutral-900 text-white'
+                              : 'hover:bg-neutral-100 text-neutral-900'
+                          }`}
+                        >
+                          <Avatar className="h-8 w-8">
+                            {peer?.avatar_url && (
+                              <AvatarImage src={peer.avatar_url} alt={peer.name || 'Peer'} />
+                            )}
+                            <AvatarFallback>{getInitials(peer?.name)}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold truncate">
+                              {peer?.name || 'Student'}
+                            </p>
+                            <p
+                              className={`text-[11px] truncate ${
+                                isActive ? 'text-neutral-300' : 'text-neutral-500'
+                              }`}
+                            >
+                              @{peer?.username || 'user'} · {formatShortDate(conv.last_message_at)}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Message Thread */}
+            <Card className="lg:col-span-2 flex flex-col">
+              {!activeConversation ? (
+                <div className="flex-1 flex items-center justify-center p-8 text-center">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-neutral-950">Select a conversation</p>
+                    <p className="text-xs text-neutral-500">
+                      Choose a 1-to-1 thread on the left or message a peer from the Students tab.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <CardHeader className="py-3.5 px-5 border-b border-neutral-200 flex flex-row items-center justify-between space-y-0">
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-8 w-8">
+                        {activePeer?.avatar_url && (
+                          <AvatarImage src={activePeer.avatar_url} alt={activePeer.name} />
+                        )}
+                        <AvatarFallback>{getInitials(activePeer?.name)}</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="text-sm font-semibold text-neutral-950">
+                          {activePeer?.name || 'Student'}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          @{activePeer?.username} · {activePeer?.role || 'student'}
+                        </p>
+                      </div>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="flex-1 p-4 overflow-y-auto max-h-[380px] space-y-3 bg-[#FAFAFA]">
+                    {messages.length === 0 ? (
+                      <p className="text-xs text-neutral-500 text-center py-8">
+                        Start your 1-to-1 conversation below.
+                      </p>
+                    ) : (
+                      messages.map((msg) => {
+                        const isMine = msg.sender_id === user?.id;
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                          >
+                            <div
+                              className={`max-w-[78%] rounded-xl px-3.5 py-2.5 text-sm shadow-xs ${
+                                isMine
+                                  ? 'bg-neutral-900 text-white'
+                                  : 'bg-white border border-neutral-200 text-neutral-950'
+                              }`}
+                            >
+                              <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                              <p
+                                className={`mt-1 text-[10px] tabular-nums ${
+                                  isMine ? 'text-neutral-300' : 'text-neutral-400'
+                                }`}
+                              >
+                                {formatDateTime(msg.created_at)}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                    <div ref={messagesEndRef} />
+                  </CardContent>
+
+                  <form
+                    onSubmit={handleSendDirectMessage}
+                    className="p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
+                  >
+                    <Input
+                      value={messageInput}
+                      onChange={(e) => setMessageInput(e.target.value)}
+                      placeholder="Write a direct message..."
+                      disabled={sendingMsg}
+                    />
+                    <Button type="submit" size="sm" disabled={sendingMsg || !messageInput.trim()}>
+                      <Send className="h-3.5 w-3.5" />
+                      Send
+                    </Button>
+                  </form>
+                </>
+              )}
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
