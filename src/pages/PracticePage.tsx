@@ -165,8 +165,8 @@ export function PracticePage() {
     if (!supabase) return;
     setError(null);
     const { data, error: qErr } = await supabase
-      .from('published_quiz_questions')
-      .select('*')
+      .from('quiz_questions')
+      .select('id, quiz_id, question_text, options, marks, order_index, created_at')
       .eq('quiz_id', quiz.id)
       .order('order_index', { ascending: true });
     if (qErr) {
