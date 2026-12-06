@@ -96,7 +96,7 @@ export interface Profile {
   id: string;
   name: string;
   username: string;
-  email: string;
+  email?: string;
   role: UserRole;
   board_id: string | null;
   college_id: string | null;
