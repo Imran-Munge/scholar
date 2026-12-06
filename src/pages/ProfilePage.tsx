@@ -114,13 +114,25 @@ export function ProfilePage() {
       setProjects((projRes.data as Project[]) ?? []);
       setBadges((badgeRes.data as UserBadge[]) ?? []);
       setAchievements((achRes.data as Achievement[]) ?? []);
-      setCertificates((certRes.data as Certificate[]) ?? []);
+      const certificateRows = (certRes.data as Certificate[]) ?? [];
+      const signedCertificates = await Promise.all(
+        certificateRows.map(async (certificate) => {
+          const { data, error: signedUrlError } = await supabase.storage
+            .from('certificates')
+            .createSignedUrl(certificate.file_path, 60 * 60);
+          return {
+            ...certificate,
+            file_url: signedUrlError ? '' : data.signedUrl,
+          };
+        }),
+      );
+      setCertificates(signedCertificates);
       setVerifications((verRes.data as VerificationRequest[]) ?? []);
 
       if (profile?.role === 'admin') {
         const queueRes = await supabase
           .from('verification_requests')
-          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, email, role)')
+          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, role)')
           .eq('status', 'pending')
           .order('created_at', { ascending: true });
         if (!queueRes.error) {
