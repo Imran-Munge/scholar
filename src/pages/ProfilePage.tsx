@@ -83,23 +83,23 @@ export function ProfilePage() {
     setError(null);
     try {
       const [projRes, badgeRes, achRes, certRes, verRes] = await Promise.all([
-        supabase
+        client
           .from('projects')
           .select('*')
           .eq('owner_id', user.id)
           .order('created_at', { ascending: false }),
         supabase.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
-        supabase
+        client
           .from('achievements')
           .select('*')
           .eq('user_id', user.id)
           .order('achieved_on', { ascending: false }),
-        supabase
+        client
           .from('certificates')
           .select('*')
           .eq('user_id', user.id)
           .order('issued_on', { ascending: false }),
-        supabase
+        client
           .from('verification_requests')
           .select('*')
           .eq('user_id', user.id)
@@ -131,7 +131,7 @@ export function ProfilePage() {
       setVerifications((verRes.data as VerificationRequest[]) ?? []);
 
       if (profile?.role === 'admin') {
-        const queueRes = await supabase
+        const queueRes = await client
           .from('verification_requests')
           .select('*, profiles!verification_requests_user_id_fkey(id, name, username, role)')
           .eq('status', 'pending')
