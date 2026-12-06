@@ -1,6 +1,56 @@
 -- 008_quiz_security_hardening.sql
 -- Keep answer keys and score calculation on the server.
 
+-- Require verified educator status for educator-only content actions.
+drop policy if exists "Mentors toppers admins create sessions" on public.sessions;
+create policy "Verified educators and admins create sessions" on public.sessions
+  for insert to authenticated
+  with check (auth.uid() = host_id and public.is_verified_educator_or_admin());
+
+drop policy if exists "Hosts or admins update sessions" on public.sessions;
+create policy "Verified hosts or admins update sessions" on public.sessions
+  for update to authenticated
+  using (public.is_admin() or (auth.uid() = host_id and public.is_verified_educator_or_admin()))
+  with check (public.is_admin() or (auth.uid() = host_id and public.is_verified_educator_or_admin()));
+
+drop policy if exists "Mentors toppers admins create quizzes" on public.quizzes;
+create policy "Verified educators and admins create quizzes" on public.quizzes
+  for insert to authenticated
+  with check (auth.uid() = created_by and public.is_verified_educator_or_admin());
+
+drop policy if exists "Creators or admins update quizzes" on public.quizzes;
+create policy "Verified creators or admins update quizzes" on public.quizzes
+  for update to authenticated
+  using (public.is_admin() or (auth.uid() = created_by and public.is_verified_educator_or_admin()))
+  with check (public.is_admin() or (auth.uid() = created_by and public.is_verified_educator_or_admin()));
+
+drop policy if exists "Creators or admins delete quizzes" on public.quizzes;
+create policy "Verified creators or admins delete quizzes" on public.quizzes
+  for delete to authenticated
+  using (public.is_admin() or (auth.uid() = created_by and public.is_verified_educator_or_admin()));
+
+drop policy if exists "Quiz creators manage questions" on public.quiz_questions;
+create policy "Verified quiz creators manage questions" on public.quiz_questions
+  for all to authenticated
+  using (
+    public.is_admin()
+    or exists (
+      select 1 from public.quizzes q
+      where q.id = quiz_id
+        and q.created_by = auth.uid()
+        and public.is_verified_educator_or_admin()
+    )
+  )
+  with check (
+    public.is_admin()
+    or exists (
+      select 1 from public.quizzes q
+      where q.id = quiz_id
+        and q.created_by = auth.uid()
+        and public.is_verified_educator_or_admin()
+    )
+  );
+
 create or replace view public.published_quiz_questions
 with (security_barrier = true)
 as
