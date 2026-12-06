@@ -62,7 +62,8 @@ export function PracticePage() {
   const [draftCorrect, setDraftCorrect] = useState(0);
 
   const canCreateQuiz =
-    profile?.role === 'mentor' || profile?.role === 'topper' || profile?.role === 'admin';
+    profile?.role === 'admin' ||
+    (profile?.is_verified === true && (profile.role === 'mentor' || profile.role === 'topper'));
 
   const loadPractice = useCallback(async () => {
     if (!supabase || !user?.id) {
