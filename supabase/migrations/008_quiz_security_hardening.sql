@@ -63,6 +63,7 @@ where q.is_published = true
 
 revoke all on public.quiz_questions from public, anon, authenticated;
 grant insert on public.quiz_questions to authenticated;
+revoke all on public.published_quiz_questions from public, anon;
 grant select on public.published_quiz_questions to authenticated;
 
 drop policy if exists "Users view own quiz attempts and leaderboard scores" on public.quiz_attempts;
@@ -70,6 +71,25 @@ drop policy if exists "Users view own quiz attempts" on public.quiz_attempts;
 create policy "Users view own quiz attempts" on public.quiz_attempts
   for select to authenticated
   using (auth.uid() = user_id or public.is_admin());
+
+create or replace function public.validate_quiz_question_answer_key()
+returns trigger
+language plpgsql
+set search_path = public
+as $validate$
+begin
+  if new.correct_option_index < 0
+     or new.correct_option_index >= cardinality(new.options) then
+    raise exception 'Correct option must match one of the available options.';
+  end if;
+  return new;
+end;
+$validate$;
+
+drop trigger if exists trg_validate_quiz_question_answer_key on public.quiz_questions;
+create trigger trg_validate_quiz_question_answer_key
+  before insert or update of options, correct_option_index on public.quiz_questions
+  for each row execute function public.validate_quiz_question_answer_key();
 
 create or replace function public.grade_quiz_attempt()
 returns trigger
