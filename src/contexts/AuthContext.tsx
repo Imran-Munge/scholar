@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return null;
     const { data, error } = await supabase
       .from('profiles')
-      .select('*, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
+      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
       .eq('id', userId)
       .maybeSingle();
 
@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Fallback for schemas before 005 migration (without boards/diploma_years joins)
     const fallback = await supabase
       .from('profiles')
-      .select('*, colleges(*), branches(*), semesters(*)')
+      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*), semesters(*)')
       .eq('id', userId)
       .maybeSingle();
 
