@@ -6,8 +6,8 @@ create or replace function public.is_verified_educator_or_admin()
 returns boolean
 language sql
 stable
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $function$
   select exists (
     select 1
@@ -19,6 +19,9 @@ as $function$
       )
   );
 $function$;
+
+revoke execute on function public.is_verified_educator_or_admin() from public, anon;
+grant execute on function public.is_verified_educator_or_admin() to authenticated;
 
 -- Require verified educator status for educator-only content actions.
 drop policy if exists "Mentors toppers admins create sessions" on public.sessions;
@@ -75,20 +78,23 @@ create policy "Verified quiz creators manage questions" on public.quiz_questions
     )
   );
 
-create or replace view public.published_quiz_questions
-with (security_barrier = true)
-as
-select qq.id, qq.quiz_id, qq.question_text, qq.options, qq.marks, qq.order_index, qq.created_at
-from public.quiz_questions qq
-join public.quizzes q on q.id = qq.quiz_id
-where q.is_published = true
-   or q.created_by = auth.uid()
-   or public.is_admin();
+drop policy if exists "Quiz questions readable by authenticated" on public.quiz_questions;
+drop policy if exists "Quiz creators manage questions" on public.quiz_questions;
+create policy "Published quiz questions readable by authenticated" on public.quiz_questions
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.quizzes q
+      where q.id = quiz_id
+        and (q.is_published = true or q.created_by = auth.uid() or public.is_admin())
+    )
+  );
 
 revoke all on public.quiz_questions from public, anon, authenticated;
+grant select (
+  id, quiz_id, question_text, options, marks, order_index, created_at
+) on public.quiz_questions to authenticated;
 grant insert on public.quiz_questions to authenticated;
-revoke all on public.published_quiz_questions from public, anon;
-grant select on public.published_quiz_questions to authenticated;
 
 drop policy if exists "Users view own quiz attempts and leaderboard scores" on public.quiz_attempts;
 drop policy if exists "Users view own quiz attempts" on public.quiz_attempts;
@@ -119,7 +125,7 @@ create or replace function public.grade_quiz_attempt()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $grade$
 declare
   v_question record;
@@ -205,8 +211,8 @@ create trigger trg_grade_quiz_attempt
 create or replace function public.protect_profile_points()
 returns trigger
 language plpgsql
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $protect$
 begin
   if new.points is distinct from old.points
@@ -226,8 +232,8 @@ create trigger trg_protect_profile_points
 create or replace function public.award_quiz_points()
 returns trigger
 language plpgsql
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $award$
 begin
   if new.score > 0 then
@@ -245,3 +251,9 @@ drop trigger if exists trg_award_quiz_points on public.quiz_attempts;
 create trigger trg_award_quiz_points
   after insert on public.quiz_attempts
   for each row execute function public.award_quiz_points();
+
+-- These functions are trigger-only. Do not expose them as RPC endpoints.
+revoke execute on function public.grade_quiz_attempt() from public, anon, authenticated;
+revoke execute on function public.validate_quiz_question_answer_key() from public, anon, authenticated;
+revoke execute on function public.protect_profile_points() from public, anon, authenticated;
+revoke execute on function public.award_quiz_points() from public, anon, authenticated;
