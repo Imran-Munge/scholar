@@ -117,7 +117,7 @@ export function ProfilePage() {
       const certificateRows = (certRes.data as Certificate[]) ?? [];
       const signedCertificates = await Promise.all(
         certificateRows.map(async (certificate) => {
-          const { data, error: signedUrlError } = await supabase.storage
+          const { data, error: signedUrlError } = await client.storage
             .from('certificates')
             .createSignedUrl(certificate.file_path, 60 * 60);
           return {
