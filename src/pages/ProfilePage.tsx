@@ -74,7 +74,8 @@ export function ProfilePage() {
   const [avatarUploading, setAvatarUploading] = useState(false);
 
   const loadProfileData = useCallback(async () => {
-    if (!supabase || !user?.id) {
+    const client = supabase;
+    if (!client || !user?.id) {
       setLoading(false);
       return;
     }
