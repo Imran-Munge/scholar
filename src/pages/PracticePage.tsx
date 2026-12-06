@@ -104,7 +104,7 @@ export function PracticePage() {
       setQuizzes((quizRes.data as Quiz[]) ?? []);
       setAttempts((attRes.data as QuizAttempt[]) ?? []);
       setStudyPlans((planRes.data as StudyPlan[]) ?? []);
-      setLeaderboard((lbRes.data as Profile[]) ?? []);
+      setLeaderboard((lbRes.data as unknown as Profile[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load practice tools');
     } finally {
