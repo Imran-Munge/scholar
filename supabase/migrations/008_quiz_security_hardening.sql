@@ -1,6 +1,25 @@
 -- 008_quiz_security_hardening.sql
 -- Keep answer keys and score calculation on the server.
 
+-- Verified educators are mentors/toppers approved by an admin.
+create or replace function public.is_verified_educator_or_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $function$
+  select exists (
+    select 1
+    from public.profiles
+    where id = auth.uid()
+      and (
+        role = 'admin'
+        or (role in ('mentor', 'topper') and is_verified = true)
+      )
+  );
+$function$;
+
 -- Require verified educator status for educator-only content actions.
 drop policy if exists "Mentors toppers admins create sessions" on public.sessions;
 create policy "Verified educators and admins create sessions" on public.sessions
