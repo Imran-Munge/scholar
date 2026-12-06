@@ -9,6 +9,8 @@ import { supabase } from '@/src/lib/supabase';
 import { formatShortDate } from '@/src/lib/utils';
 import { studyPlanSchema } from '@/src/lib/validators';
 import type { Profile, Quiz, QuizAttempt, QuizQuestion, StudyPlan } from '@/src/types/database';
+
+type PublicQuizQuestion = Omit<QuizQuestion, 'correct_option_index'>;
 import { EmptyState, FormFieldError, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
@@ -40,7 +42,7 @@ export function PracticePage() {
 
   // Active quiz runner state
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
-  const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>([]);
+  const [activeQuestions, setActiveQuestions] = useState<PublicQuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
@@ -162,7 +164,7 @@ export function PracticePage() {
     if (!supabase) return;
     setError(null);
     const { data, error: qErr } = await supabase
-      .from('quiz_questions')
+      .from('published_quiz_questions')
       .select('*')
       .eq('quiz_id', quiz.id)
       .order('order_index', { ascending: true });
@@ -171,7 +173,7 @@ export function PracticePage() {
       return;
     }
     setActiveQuiz(quiz);
-    setActiveQuestions((data as QuizQuestion[]) ?? []);
+    setActiveQuestions((data as PublicQuizQuestion[]) ?? []);
     setAnswers({});
   };
 
@@ -179,32 +181,15 @@ export function PracticePage() {
     if (!supabase || !user?.id || !activeQuiz) return;
     setSubmittingQuiz(true);
     try {
-      let score = 0;
-      let totalMarks = 0;
-      for (const q of activeQuestions) {
-        totalMarks += q.marks;
-        if (answers[q.id] === q.correct_option_index) {
-          score += q.marks;
-        }
-      }
-
       const { error: insertErr } = await supabase.from('quiz_attempts').insert({
         quiz_id: activeQuiz.id,
         user_id: user.id,
         answers,
-        score,
-        total_marks: totalMarks,
       });
       if (insertErr) throw insertErr;
 
-      // Award points to user profile
-      if (score > 0 && profile) {
-        await supabase
-          .from('profiles')
-          .update({ points: (profile.points || 0) + score })
-          .eq('id', user.id);
-        await refreshProfile();
-      }
+      // The database grades the attempt and awards points atomically.
+      await refreshProfile();
 
       setActiveQuiz(null);
       setActiveQuestions([]);
