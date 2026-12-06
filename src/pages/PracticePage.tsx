@@ -91,7 +91,7 @@ export function PracticePage() {
           .order('target_date', { ascending: true }),
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*)')
           .order('points', { ascending: false })
           .limit(25),
       ]);
