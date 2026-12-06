@@ -26,6 +26,11 @@ create policy "Verified educators and admins create sessions" on public.sessions
   for insert to authenticated
   with check (auth.uid() = host_id and public.is_verified_educator_or_admin());
 
+drop policy if exists "Hosts or admins delete sessions" on public.sessions;
+create policy "Verified hosts or admins delete sessions" on public.sessions
+  for delete to authenticated
+  using (public.is_admin() or (auth.uid() = host_id and public.is_verified_educator_or_admin()));
+
 drop policy if exists "Hosts or admins update sessions" on public.sessions;
 create policy "Verified hosts or admins update sessions" on public.sessions
   for update to authenticated
