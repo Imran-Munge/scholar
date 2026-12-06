@@ -144,6 +144,13 @@ begin
   end if;
 
   if exists (
+    select 1 from public.quizzes
+    where id = new.quiz_id and created_by = auth.uid()
+  ) then
+    raise exception 'You cannot earn points by attempting your own quiz.';
+  end if;
+
+  if exists (
     select 1
     from jsonb_each(new.answers) answer
     where not exists (
