@@ -88,7 +88,7 @@ export function ProfilePage() {
           .select('*')
           .eq('owner_id', user.id)
           .order('created_at', { ascending: false }),
-        supabase.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
+        client.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
         client
           .from('achievements')
           .select('*')
