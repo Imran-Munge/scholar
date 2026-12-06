@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Fallback for schemas before 005 migration (without boards/diploma_years joins)
     const fallback = await supabase
       .from('profiles')
-      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*), semesters(*)')
+      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, colleges(*), branches(*), semesters(*)')
       .eq('id', userId)
       .maybeSingle();
 
@@ -64,7 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Error loading profile:', fallback.error.message);
       return null;
     }
-    return fallback.data ? ({ ...fallback.data, email: email ?? '' } as Profile) : null;
+    return fallback.data ? ({ ...fallback.data, email: email ?? '', board_id: null, course_id: null, year_id: null } as Profile) : null;
   }, []);
 
   const ensureOAuthProfile = useCallback(
