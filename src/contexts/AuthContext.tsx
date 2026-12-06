@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .maybeSingle();
 
     if (!error) {
-      return data ? ({ ...data, email: email ?? '' } as Profile) : null;
+      return data ? ({ ...data, email: email ?? '' } as unknown as Profile) : null;
     }
 
     // Fallback for schemas before 005 migration (without boards/diploma_years joins)
