@@ -74,8 +74,8 @@ export function GuidancePage() {
       if (mentorRes.error) throw mentorRes.error;
       if (sessRes.error) throw sessRes.error;
 
-      setToppers((topperRes.data as Profile[]) ?? []);
-      setMentors((mentorRes.data as Profile[]) ?? []);
+      setToppers((topperRes.data as unknown as Profile[]) ?? []);
+      setMentors((mentorRes.data as unknown as Profile[]) ?? []);
       setSessions((sessRes.data as Session[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load guidance directory');
