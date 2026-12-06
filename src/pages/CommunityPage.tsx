@@ -132,7 +132,7 @@ export function CommunityPage() {
       }
       setCommentsByPost(grouped);
 
-      setStudents((studRes.data as Profile[]) ?? []);
+      setStudents((studRes.data as unknown as Profile[]) ?? []);
       setBlocks((blockRes.data as Block[]) ?? []);
       const convList = (convRes.data as Conversation[]) ?? [];
       setConversations(convList);
