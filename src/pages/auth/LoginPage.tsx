@@ -25,8 +25,19 @@ function GoogleIcon() {
   );
 }
 
+function readOAuthError(value: string | null): string | null {
+  if (!value) return null;
+  const normalized = value.replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(normalized);
+  } catch {
+    // A malformed percent escape in an OAuth callback must never crash the login page.
+    return normalized;
+  }
+}
+
 export function LoginPage() {
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, signInWithGoogle, isConfigured } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -41,9 +52,8 @@ export function LoginPage() {
       hashParams.get('error_description') ||
       searchParams.get('error') ||
       hashParams.get('error');
-    if (oauthErr) {
-      setServerError(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
-    }
+
+    if (oauthErr) setServerError(readOAuthError(oauthErr));
   }, [location.hash, location.search]);
 
   const {
@@ -52,16 +62,22 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
+    mode: 'onBlur',
   });
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     setGoogleExternalUrl(null);
     try {
-      await signIn(values.email, values.password);
-      navigate('/home');
+      await signIn(values.email.trim().toLowerCase(), values.password);
+      const requestedPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+      const destination =
+        requestedPath && requestedPath.startsWith('/') && !requestedPath.startsWith('//')
+          ? requestedPath
+          : '/home';
+      navigate(destination, { replace: true });
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to sign in');
+      setServerError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
     }
   };
 
@@ -71,11 +87,9 @@ export function LoginPage() {
     setGoogleLoading(true);
     try {
       const res = await signInWithGoogle();
-      if (res.externalUrl) {
-        setGoogleExternalUrl(res.externalUrl);
-      }
+      if (res.externalUrl) setGoogleExternalUrl(res.externalUrl);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to start Google sign-in');
+      setServerError(err instanceof Error ? err.message : 'Unable to start Google sign-in. Please try again.');
     } finally {
       setGoogleLoading(false);
     }
@@ -108,7 +122,7 @@ export function LoginPage() {
           type="button"
           variant="outline"
           className="w-full"
-          disabled={googleLoading || isSubmitting}
+          disabled={!isConfigured || googleLoading || isSubmitting}
           onClick={handleGoogleLogin}
         >
           <GoogleIcon />
@@ -123,17 +137,26 @@ export function LoginPage() {
           <div className="flex-grow border-t border-neutral-200" />
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
               type="email"
               autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="you@polytechnic.edu"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
               {...register('email')}
             />
-            <FormFieldError message={errors.email?.message} />
+            {errors.email?.message && (
+              <div id="login-email-error">
+                <FormFieldError message={errors.email.message} />
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -151,12 +174,18 @@ export function LoginPage() {
               type="password"
               autoComplete="current-password"
               placeholder="Enter your password"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? 'login-password-error' : undefined}
               {...register('password')}
             />
-            <FormFieldError message={errors.password?.message} />
+            {errors.password?.message && (
+              <div id="login-password-error">
+                <FormFieldError message={errors.password.message} />
+              </div>
+            )}
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting || googleLoading}>
+          <Button type="submit" className="w-full" disabled={!isConfigured || isSubmitting || googleLoading}>
             {isSubmitting ? 'Signing in...' : 'Log in'}
           </Button>
 
