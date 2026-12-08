@@ -41,22 +41,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const fetchProfile = useCallback(async (userId: string) => {
+  const fetchProfile = useCallback(async (userId: string, email?: string) => {
     if (!supabase) return null;
     const { data, error } = await supabase
       .from('profiles')
-      .select('*, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
+      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
       .eq('id', userId)
       .maybeSingle();
 
     if (!error) {
-      return (data as Profile | null) ?? null;
+      return data ? ({ ...data, email: email ?? '' } as unknown as Profile) : null;
     }
 
     // Fallback for schemas before 005 migration (without boards/diploma_years joins)
     const fallback = await supabase
       .from('profiles')
-      .select('*, colleges(*), branches(*), semesters(*)')
+      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, colleges(*), branches(*), semesters(*)')
       .eq('id', userId)
       .maybeSingle();
 
@@ -64,12 +64,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Error loading profile:', fallback.error.message);
       return null;
     }
-    return (fallback.data as Profile | null) ?? null;
+    return fallback.data ? ({ ...fallback.data, email: email ?? '', board_id: null, course_id: null, year_id: null } as unknown as Profile) : null;
   }, []);
 
   const ensureOAuthProfile = useCallback(
     async (authUser: User) => {
-      const existing = await fetchProfile(authUser.id);
+      const existing = await fetchProfile(authUser.id, authUser.email);
       if (existing || !supabase) return existing;
 
       const meta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error('Error creating fallback profile:', err);
       }
 
-      return await fetchProfile(authUser.id);
+      return await fetchProfile(authUser.id, authUser.email);
     },
     [fetchProfile],
   );
@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       return;
     }
-    const nextProfile = await fetchProfile(user.id);
+    const nextProfile = await fetchProfile(user.id, user.email);
     setProfile(nextProfile);
   }, [fetchProfile, user?.id]);
 
@@ -248,7 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           { onConflict: 'id' },
         );
       }
-      const prof = await fetchProfile(data.user.id);
+      const prof = await fetchProfile(data.user.id, data.user.email);
       setProfile(prof);
     }
 

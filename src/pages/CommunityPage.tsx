@@ -103,7 +103,7 @@ export function CommunityPage() {
           .order('created_at', { ascending: true }),
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*), semesters(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*), semesters(*)')
           .order('name', { ascending: true }),
         supabase.from('blocks').select('*').eq('blocker_id', user.id),
         supabase
@@ -132,7 +132,7 @@ export function CommunityPage() {
       }
       setCommentsByPost(grouped);
 
-      setStudents((studRes.data as Profile[]) ?? []);
+      setStudents((studRes.data as unknown as Profile[]) ?? []);
       setBlocks((blockRes.data as Block[]) ?? []);
       const convList = (convRes.data as Conversation[]) ?? [];
       setConversations(convList);

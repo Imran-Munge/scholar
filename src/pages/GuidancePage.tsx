@@ -55,12 +55,12 @@ export function GuidancePage() {
       const [topperRes, mentorRes, sessRes] = await Promise.all([
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*), semesters(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*), semesters(*)')
           .eq('role', 'topper')
           .order('points', { ascending: false }),
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*), semesters(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*), semesters(*)')
           .eq('role', 'mentor')
           .order('points', { ascending: false }),
         supabase
@@ -74,8 +74,8 @@ export function GuidancePage() {
       if (mentorRes.error) throw mentorRes.error;
       if (sessRes.error) throw sessRes.error;
 
-      setToppers((topperRes.data as Profile[]) ?? []);
-      setMentors((mentorRes.data as Profile[]) ?? []);
+      setToppers((topperRes.data as unknown as Profile[]) ?? []);
+      setMentors((mentorRes.data as unknown as Profile[]) ?? []);
       setSessions((sessRes.data as Session[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load guidance directory');

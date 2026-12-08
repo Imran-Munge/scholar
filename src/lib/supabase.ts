@@ -55,7 +55,7 @@ export async function uploadFileToBucket(
     throw new Error(uploadError.message);
   }
 
-  if (bucket === 'verification-proofs') {
+  if (bucket === 'verification-proofs' || bucket === 'certificates') {
     const { data: signedData, error: signedError } = await supabase.storage
       .from(bucket)
       .createSignedUrl(filePath, 60 * 60 * 24 * 7);

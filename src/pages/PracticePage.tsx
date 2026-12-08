@@ -9,6 +9,8 @@ import { supabase } from '@/src/lib/supabase';
 import { formatShortDate } from '@/src/lib/utils';
 import { studyPlanSchema } from '@/src/lib/validators';
 import type { Profile, Quiz, QuizAttempt, QuizQuestion, StudyPlan } from '@/src/types/database';
+
+type PublicQuizQuestion = Omit<QuizQuestion, 'correct_option_index'>;
 import { EmptyState, FormFieldError, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
@@ -40,7 +42,7 @@ export function PracticePage() {
 
   // Active quiz runner state
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
-  const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>([]);
+  const [activeQuestions, setActiveQuestions] = useState<PublicQuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
@@ -60,7 +62,8 @@ export function PracticePage() {
   const [draftCorrect, setDraftCorrect] = useState(0);
 
   const canCreateQuiz =
-    profile?.role === 'mentor' || profile?.role === 'topper' || profile?.role === 'admin';
+    profile?.role === 'admin' ||
+    (profile?.is_verified === true && (profile.role === 'mentor' || profile.role === 'topper'));
 
   const loadPractice = useCallback(async () => {
     if (!supabase || !user?.id) {
@@ -88,7 +91,7 @@ export function PracticePage() {
           .order('target_date', { ascending: true }),
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*)')
           .order('points', { ascending: false })
           .limit(25),
       ]);
@@ -101,7 +104,7 @@ export function PracticePage() {
       setQuizzes((quizRes.data as Quiz[]) ?? []);
       setAttempts((attRes.data as QuizAttempt[]) ?? []);
       setStudyPlans((planRes.data as StudyPlan[]) ?? []);
-      setLeaderboard((lbRes.data as Profile[]) ?? []);
+      setLeaderboard((lbRes.data as unknown as Profile[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load practice tools');
     } finally {
@@ -163,7 +166,7 @@ export function PracticePage() {
     setError(null);
     const { data, error: qErr } = await supabase
       .from('quiz_questions')
-      .select('*')
+      .select('id, quiz_id, question_text, options, marks, order_index, created_at')
       .eq('quiz_id', quiz.id)
       .order('order_index', { ascending: true });
     if (qErr) {
@@ -171,7 +174,7 @@ export function PracticePage() {
       return;
     }
     setActiveQuiz(quiz);
-    setActiveQuestions((data as QuizQuestion[]) ?? []);
+    setActiveQuestions((data as PublicQuizQuestion[]) ?? []);
     setAnswers({});
   };
 
@@ -179,32 +182,15 @@ export function PracticePage() {
     if (!supabase || !user?.id || !activeQuiz) return;
     setSubmittingQuiz(true);
     try {
-      let score = 0;
-      let totalMarks = 0;
-      for (const q of activeQuestions) {
-        totalMarks += q.marks;
-        if (answers[q.id] === q.correct_option_index) {
-          score += q.marks;
-        }
-      }
-
       const { error: insertErr } = await supabase.from('quiz_attempts').insert({
         quiz_id: activeQuiz.id,
         user_id: user.id,
         answers,
-        score,
-        total_marks: totalMarks,
       });
       if (insertErr) throw insertErr;
 
-      // Award points to user profile
-      if (score > 0 && profile) {
-        await supabase
-          .from('profiles')
-          .update({ points: (profile.points || 0) + score })
-          .eq('id', user.id);
-        await refreshProfile();
-      }
+      // The database grades the attempt and awards points atomically.
+      await refreshProfile();
 
       setActiveQuiz(null);
       setActiveQuestions([]);

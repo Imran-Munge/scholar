@@ -74,7 +74,8 @@ export function ProfilePage() {
   const [avatarUploading, setAvatarUploading] = useState(false);
 
   const loadProfileData = useCallback(async () => {
-    if (!supabase || !user?.id) {
+    const client = supabase;
+    if (!client || !user?.id) {
       setLoading(false);
       return;
     }
@@ -82,23 +83,23 @@ export function ProfilePage() {
     setError(null);
     try {
       const [projRes, badgeRes, achRes, certRes, verRes] = await Promise.all([
-        supabase
+        client
           .from('projects')
           .select('*')
           .eq('owner_id', user.id)
           .order('created_at', { ascending: false }),
-        supabase.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
-        supabase
+        client.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
+        client
           .from('achievements')
           .select('*')
           .eq('user_id', user.id)
           .order('achieved_on', { ascending: false }),
-        supabase
+        client
           .from('certificates')
           .select('*')
           .eq('user_id', user.id)
           .order('issued_on', { ascending: false }),
-        supabase
+        client
           .from('verification_requests')
           .select('*')
           .eq('user_id', user.id)
@@ -114,13 +115,25 @@ export function ProfilePage() {
       setProjects((projRes.data as Project[]) ?? []);
       setBadges((badgeRes.data as UserBadge[]) ?? []);
       setAchievements((achRes.data as Achievement[]) ?? []);
-      setCertificates((certRes.data as Certificate[]) ?? []);
+      const certificateRows = (certRes.data as Certificate[]) ?? [];
+      const signedCertificates = await Promise.all(
+        certificateRows.map(async (certificate) => {
+          const { data, error: signedUrlError } = await client.storage
+            .from('certificates')
+            .createSignedUrl(certificate.file_path, 60 * 60);
+          return {
+            ...certificate,
+            file_url: signedUrlError ? '' : data.signedUrl,
+          };
+        }),
+      );
+      setCertificates(signedCertificates);
       setVerifications((verRes.data as VerificationRequest[]) ?? []);
 
       if (profile?.role === 'admin') {
-        const queueRes = await supabase
+        const queueRes = await client
           .from('verification_requests')
-          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, email, role)')
+          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, role)')
           .eq('status', 'pending')
           .order('created_at', { ascending: true });
         if (!queueRes.error) {
