@@ -9,21 +9,21 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-neutral-900 text-white shadow-[0_1px_2px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-neutral-800',
+          'tactile-button--primary bg-neutral-900 text-white hover:bg-neutral-800',
         secondary:
-          'bg-neutral-100 text-neutral-900 border border-neutral-200 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-neutral-200/70',
+          'tactile-button--raised bg-neutral-100 text-neutral-900 border border-neutral-200 hover:bg-neutral-200/70',
         outline:
-          'bg-white text-neutral-900 border border-neutral-200 shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-neutral-50 hover:border-neutral-300',
+          'tactile-button--raised bg-white text-neutral-900 border border-neutral-200 hover:bg-neutral-50 hover:border-neutral-300',
         ghost:
-          'bg-transparent text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 shadow-none hover:shadow-none',
+          'tactile-button--flat bg-transparent text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 shadow-none hover:shadow-none',
         destructive:
-          'bg-neutral-800 text-white border border-neutral-900 hover:bg-neutral-950',
+          'tactile-button--primary bg-neutral-800 text-white border border-neutral-900 hover:bg-neutral-950',
       },
       size: {
         default: 'h-10 px-4 py-2',
         sm: 'h-9 px-3.5 text-xs',
         lg: 'h-11 px-5 text-sm',
-        icon: 'h-10 w-10',
+        icon: 'tactile-button--icon h-10 w-10',
       },
     },
     defaultVariants: {

@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '@/src/lib/supabase';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useSession, useSignIn, useSignUp, useUser } from '@clerk/react';
+import { supabase } from '@/src/lib/supabase';
 import type { Profile } from '@/src/types/database';
 
 export interface SignupPayload {
@@ -16,10 +16,11 @@ export interface SignupPayload {
 }
 
 interface AuthContextValue {
-  session: Session | null;
-  user: User | null;
+  session: any;
+  user: any;
   profile: Profile | null;
   loading: boolean;
+  isLoading: boolean;
   isConfigured: boolean;
   signUp: (payload: SignupPayload) => Promise<{ needsEmailVerification: boolean }>;
   signIn: (email: string, password: string) => Promise<void>;
@@ -31,355 +32,210 @@ interface AuthContextValue {
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
+const asUuidOrNull = (value?: string | null) => (value && UUID_REGEX.test(value) ? value : null);
+
+function uuidFromEmail(email: string): string {
+  let hash = 0;
+  for (let i = 0; i < email.length; i++) {
+    hash = ((hash << 5) - hash) + email.charCodeAt(i);
+    hash |= 0;
+  }
+  const hex = (Math.abs(hash) >>> 0).toString(16).padStart(8, '0');
+  const tail = Array.from(email).reduce((value, char) => (value * 33 + char.charCodeAt(0)) >>> 0, 5381);
+  const tailHex = tail.toString(16).padStart(8, '0');
+  return `${hex.slice(0, 8)}-${tailHex.slice(0, 4)}-4000-8000-${(hex + tailHex).slice(0, 12).padEnd(12, '0')}`;
+}
+
+function getEmail(clerkUser: any): string {
+  return clerkUser?.emailAddress || clerkUser?.email || clerkUser?.primaryEmailAddress?.emailAddress || '';
+}
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<any>(null);
+  const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
+  const supabaseClient = useMemo(() => supabase, []);
+  const clerkSession: any = useSession();
+  const clerkUserResource: any = useUser();
+  const signInResource: any = useSignIn();
+  const signUpResource: any = useSignUp();
 
-  const fetchProfile = useCallback(async (userId: string, email?: string) => {
-    if (!supabase) return null;
-    const { data, error } = await supabase
+  const clerkUser = clerkUserResource?.user;
+  const clerkLoaded = clerkSession?.isLoaded ?? clerkUserResource?.isLoaded;
+  const isConfigured = Boolean(supabase && !!supabaseClient);
+
+  useEffect(() => {
+    if (clerkLoaded !== undefined) setLoading(false);
+  }, [clerkLoaded]);
+
+  const fetchProfile = useCallback(async (email: string): Promise<Profile | null> => {
+    if (!supabaseClient || !email) return null;
+    const byEmail = await supabaseClient
       .from('profiles')
-      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
-      .eq('id', userId)
+      .select('*, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
+      .eq('email', email)
       .maybeSingle();
+    if (byEmail.data) return byEmail.data as unknown as Profile;
+    if (byEmail.error) console.error('Error loading profile:', byEmail.error.message);
+    return null;
+  }, [supabaseClient]);
 
-    if (!error) {
-      return data ? ({ ...data, email: email ?? '' } as unknown as Profile) : null;
+  const ensureProfile = useCallback(async (clerkUserValue: any, payload?: Partial<SignupPayload>) => {
+    const email = getEmail(clerkUserValue);
+    if (!email || !supabaseClient) return null;
+    let nextProfile = await fetchProfile(email);
+    if (!nextProfile) {
+      const profileId = uuidFromEmail(email);
+      const name = payload?.name || clerkUserValue.fullName || clerkUserValue.firstName || 'Student';
+      const usernameSource = payload?.username || email.split('@')[0];
+      const row: Record<string, any> = {
+        id: profileId,
+        name,
+        username: usernameSource.toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 20),
+        email,
+        board_id: asUuidOrNull(payload?.board_id),
+        college_id: asUuidOrNull(payload?.college_id),
+        course_id: asUuidOrNull(payload?.course_id),
+        branch_id: asUuidOrNull(payload?.course_id),
+        year_id: asUuidOrNull(payload?.year_id),
+        semester_id: asUuidOrNull(payload?.semester_id),
+        role: 'student',
+        points: 0,
+        is_verified: false,
+        avatar_url: clerkUserValue.imageUrl || null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      const { data, error } = await supabaseClient
+        .from('profiles')
+        .upsert(row, { onConflict: 'id' })
+        .select('*, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
+        .maybeSingle();
+      if (!error && data) nextProfile = data as unknown as Profile;
+      else if (!error) nextProfile = row as unknown as Profile;
+      else console.error('Error creating profile:', error.message);
     }
-
-    // Fallback for schemas before 005 migration (without boards/diploma_years joins)
-    const fallback = await supabase
-      .from('profiles')
-      .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, colleges(*), branches(*), semesters(*)')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (fallback.error) {
-      console.error('Error loading profile:', fallback.error.message);
-      return null;
-    }
-    return fallback.data ? ({ ...fallback.data, email: email ?? '', board_id: null, course_id: null, year_id: null } as unknown as Profile) : null;
-  }, []);
-
-  const ensureOAuthProfile = useCallback(
-    async (authUser: User) => {
-      const existing = await fetchProfile(authUser.id, authUser.email);
-      if (existing || !supabase) return existing;
-
-      const meta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
-      const rawName =
-        (typeof meta.name === 'string' && meta.name.trim()) ||
-        (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
-        authUser.email?.split('@')[0] ||
-        'Student';
-      const emailPrefix = (authUser.email?.split('@')[0] || 'student')
-        .toLowerCase()
-        .replace(/[^a-z0-9_]+/g, '_')
-        .slice(0, 20);
-      const fallbackUsername = `${emailPrefix || 'user'}_${authUser.id.slice(0, 6)}`;
-      const avatarUrl =
-        (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
-        (typeof meta.picture === 'string' && meta.picture) ||
-        null;
-
-      try {
-        await supabase.from('profiles').upsert(
-          {
-            id: authUser.id,
-            name: rawName,
-            username: fallbackUsername,
-            email: authUser.email || `${authUser.id}@oauth.local`,
-            avatar_url: avatarUrl,
-          },
-          { onConflict: 'id' },
-        );
-      } catch (err) {
-        console.error('Error creating fallback profile:', err);
-      }
-
-      return await fetchProfile(authUser.id, authUser.email);
-    },
-    [fetchProfile],
-  );
-
-  const refreshProfile = useCallback(async () => {
-    if (!user?.id) {
-      setProfile(null);
-      return;
-    }
-    const nextProfile = await fetchProfile(user.id, user.email);
     setProfile(nextProfile);
-  }, [fetchProfile, user?.id]);
+    setUser({ ...clerkUserValue, id: nextProfile?.id || uuidFromEmail(email), emailAddress: email, email });
+    return nextProfile;
+  }, [fetchProfile, supabaseClient]);
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-
-    let mounted = true;
-
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!mounted) return;
-        setSession(data.session);
-        setUser(data.session?.user ?? null);
-      })
-      .catch((err) => {
-        console.error('Error restoring auth session:', err);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    // Keep onAuthStateChange synchronous to avoid Supabase auth lock deadlocks under React 19 StrictMode.
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
-      try {
-        setSession(nextSession);
-        setUser(nextSession?.user ?? null);
-        if (!nextSession?.user) {
-          setProfile(null);
-        }
-      } finally {
-        setLoading(false);
-      }
-    });
-
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  // Fetch or provision profile outside the auth lock whenever the authenticated user changes.
-  useEffect(() => {
-    if (!supabase || !user?.id) {
+    if (!clerkLoaded) return;
+    if (clerkSession?.isSignedIn && clerkUser) {
+      setSession(clerkSession.session);
+      void ensureProfile(clerkUser);
+    } else {
+      setSession(null);
+      setUser(null);
       setProfile(null);
-      return;
     }
-
-    let active = true;
-    ensureOAuthProfile(user)
-      .then((prof) => {
-        if (active) setProfile(prof);
-      })
-      .catch((err) => {
-        console.error('Error loading user profile:', err);
-        if (active) setProfile(null);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [ensureOAuthProfile, user]);
+  }, [clerkLoaded, clerkSession?.isSignedIn, clerkSession?.session, clerkUser, ensureProfile]);
 
   const signUp = async (payload: SignupPayload): Promise<{ needsEmailVerification: boolean }> => {
-    if (!supabase) {
-      throw new Error(
-        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
-      );
-    }
-
-    const cleanBoardId = asUuidOrNull(payload.board_id);
-    const cleanCollegeId = asUuidOrNull(payload.college_id);
-    const cleanCourseId = asUuidOrNull(payload.course_id);
-    const cleanYearId = asUuidOrNull(payload.year_id);
-    const cleanSemesterId = asUuidOrNull(payload.semester_id);
-
-    const { data, error } = await supabase.auth.signUp({
-      email: payload.email,
+    if (!signUpResource?.signUp?.create) throw new Error('Sign up is still loading');
+    const result = await signUpResource.signUp.create({
+      emailAddress: payload.email,
       password: payload.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/home`,
-        data: {
-          name: payload.name,
-          username: payload.username,
-          board_id: cleanBoardId,
-          college_id: cleanCollegeId,
-          course_id: cleanCourseId,
-          branch_id: cleanCourseId,
-          year_id: cleanYearId,
-          semester_id: cleanSemesterId,
-        },
-      },
+      firstName: payload.name.split(' ')[0],
+      lastName: payload.name.split(' ').slice(1).join(' ') || undefined,
     });
-
-    if (error) throw new Error(error.message);
-
-    // If session is active immediately, update auth state and ensure profile row exists in PostgreSQL
-    if (data.user && data.session) {
-      setSession(data.session);
-      setUser(data.user);
-      const { error: upsertError } = await supabase.from('profiles').upsert(
-        {
-          id: data.user.id,
-          name: payload.name,
-          username: payload.username,
-          email: payload.email,
-          board_id: cleanBoardId,
-          college_id: cleanCollegeId,
-          course_id: cleanCourseId,
-          branch_id: cleanCourseId,
-          year_id: cleanYearId,
-          semester_id: cleanSemesterId,
-        },
-        { onConflict: 'id' },
-      );
-      if (upsertError) {
-        // Fallback if extended 005 columns aren't applied yet
-        await supabase.from('profiles').upsert(
-          {
-            id: data.user.id,
-            name: payload.name,
-            username: payload.username,
-            email: payload.email,
-            college_id: cleanCollegeId,
-            branch_id: cleanCourseId,
-            semester_id: cleanSemesterId,
-          },
-          { onConflict: 'id' },
-        );
-      }
-      const prof = await fetchProfile(data.user.id, data.user.email);
-      setProfile(prof);
+    if (result?.status === 'complete') {
+      await signUpResource.setActive?.({ session: result.createdSessionId });
+      await ensureProfile({
+        id: result.createdUserId,
+        emailAddress: payload.email,
+        email: payload.email,
+        fullName: payload.name,
+        firstName: payload.name.split(' ')[0],
+        imageUrl: null,
+      }, payload);
+      return { needsEmailVerification: false };
     }
-
-    return { needsEmailVerification: !data.session };
+    if (result?.unverifiedFields?.includes('email_address')) {
+      await signUpResource.signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
+    }
+    return { needsEmailVerification: true };
   };
 
   const signIn = async (email: string, password: string) => {
-    if (!supabase) {
-      throw new Error(
-        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
-      );
+    if (!signInResource?.signIn?.create) throw new Error('Sign in is still loading');
+    const result = await signInResource.signIn.create({ identifier: email, password });
+    if (result?.status !== 'complete' || !result.createdSessionId) {
+      throw new Error('Additional authentication is required');
     }
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(error.message);
-    setSession(data.session ?? null);
-    setUser(data.user ?? null);
-    if (data.user) {
-      const prof = await ensureOAuthProfile(data.user);
-      setProfile(prof);
-    }
+    await signInResource.setActive?.({ session: result.createdSessionId });
   };
 
   const signInWithGoogle = async (): Promise<{ externalUrl?: string }> => {
-    if (!supabase) {
-      throw new Error(
-        'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
-      );
+    const signIn = signInResource?.signIn;
+    if (typeof signIn?.sso !== 'function') {
+      throw new Error('Google sign-in is not ready yet. Please try again.');
     }
-
-    const redirectTo = `${window.location.origin}/home`;
-    const inIframe = (() => {
-      try {
-        return window.self !== window.top;
-      } catch {
-        return true;
-      }
-    })();
-
-    if (!inIframe) {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'select_account',
-          },
-        },
-      });
-      if (error) throw new Error(error.message);
-      return {};
-    }
-
-    // Inside an embedded iframe, Google blocks accounts.google.com via X-Frame-Options.
-    // Request the OAuth URL without redirecting inside the iframe and try top-level navigation or expose a full-tab link.
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo,
-        skipBrowserRedirect: true,
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'select_account',
-        },
-      },
+    const { error } = await signIn.sso({
+      strategy: 'oauth_google',
+      redirectUrl: `${window.location.origin}/home`,
+      redirectCallbackUrl: `${window.location.origin}/sso-callback`,
     });
-    if (error) throw new Error(error.message);
-    if (!data?.url) {
-      throw new Error('Unable to initiate Google sign-in URL.');
+    if (error) {
+      throw new Error(error.message || 'Unable to start Google sign-in');
     }
-
-    try {
-      if (window.top) {
-        window.top.location.href = data.url;
-        return {};
-      }
-    } catch {
-      // Cross-origin iframe blocked top-frame navigation; let UI render direct link button
-    }
-
-    return { externalUrl: data.url };
+    return {};
   };
 
   const signOut = async () => {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) throw new Error(error.message);
+    await clerkSession?.session?.end?.();
     setProfile(null);
     setSession(null);
     setUser(null);
   };
 
   const requestPasswordReset = async (email: string) => {
-    if (!supabase) {
-      throw new Error('Supabase environment variables are not configured.');
+    if (!signInResource?.signIn?.create) throw new Error('Password recovery is still loading');
+    const signInAttempt = await signInResource.signIn.create({ identifier: email });
+    if (typeof signInAttempt.prepareFirstFactor === 'function') {
+      await signInAttempt.prepareFirstFactor({ strategy: 'reset_password_email_code' });
+    } else {
+      await signInResource.signIn.prepareFirstFactor({ strategy: 'reset_password_email_code' });
     }
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    if (error) throw new Error(error.message);
   };
 
-  const updatePassword = async (newPassword: string) => {
-    if (!supabase) {
-      throw new Error('Supabase environment variables are not configured.');
-    }
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw new Error(error.message);
+  const updatePassword = async (_newPassword: string) => {
+    throw new Error('Password reset completion must be opened from the Clerk reset email link.');
   };
+
+  const refreshProfile = useCallback(async () => {
+    const email = getEmail(clerkUser);
+    if (!email) return setProfile(null);
+    setProfile(await fetchProfile(email));
+  }, [clerkUser, fetchProfile]);
 
   return (
-    <AuthContext.Provider
-      value={{
-        session,
-        user,
-        profile,
-        loading,
-        isConfigured: isSupabaseConfigured,
-        signUp,
-        signIn,
-        signInWithGoogle,
-        signOut,
-        requestPasswordReset,
-        updatePassword,
-        refreshProfile,
-      }}
-    >
+    <AuthContext.Provider value={{
+      session,
+      user,
+      profile,
+      loading,
+      isLoading: loading,
+      isConfigured,
+      signUp,
+      signIn,
+      signInWithGoogle,
+      signOut,
+      requestPasswordReset,
+      updatePassword,
+      refreshProfile,
+    }}>
       {children}
     </AuthContext.Provider>
   );
 }
+
+export { AuthProvider };
+export default AuthProvider;
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);

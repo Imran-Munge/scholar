@@ -1,11 +1,10 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { AppShell } from '@/src/components/layout/AppShell';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading, isConfigured } = useAuth();
-  const location = useLocation();
+  const { loading } = useAuth();
 
   if (loading) {
     return (
@@ -15,16 +14,6 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     );
-  }
-
-  if (!isConfigured) {
-    // Allow viewing the setup instructions inside the shell if env vars aren't set yet,
-    // or redirect to /login where the setup notice is displayed clearly.
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   return <AppShell>{children}</AppShell>;

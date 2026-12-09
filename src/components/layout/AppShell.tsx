@@ -69,7 +69,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
+            className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
@@ -86,7 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all whitespace-nowrap shrink-0',
+                    'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all whitespace-nowrap shrink-0',
                     isActive
                       ? 'bg-neutral-900 text-white shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
                       : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950',
@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-68 max-w-[82vw] h-full border-r border-neutral-200 bg-white shadow-xl">
+          <aside className="relative z-10 w-64 max-w-[82vw] h-full border-r border-neutral-200 bg-white shadow-xl">
             {SidebarContent}
           </aside>
         </div>
@@ -157,12 +157,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean Top Header Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 sm:px-6 lg:px-8">
+        <header className="app-shell-header sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden rounded-lg border border-neutral-200 bg-white p-2 text-neutral-700 hover:bg-neutral-50"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-[0_2px_0_rgba(23,23,23,0.12)] hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
               aria-label="Open navigation menu"
             >
               <Menu className="h-4 w-4" />
@@ -192,7 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
+        <main className="app-shell-main flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
           {children}
         </main>
       </div>

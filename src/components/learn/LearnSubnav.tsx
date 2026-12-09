@@ -16,7 +16,7 @@ export function LearnSubnav() {
   return (
     <nav
       aria-label="Learning Hub sections"
-      className="flex items-center gap-1 overflow-x-auto rounded-xl border border-neutral-200 bg-neutral-100 p-1"
+      className="grid grid-cols-2 gap-1.5 rounded-xl border border-neutral-200 bg-neutral-100 p-2 sm:flex sm:flex-wrap sm:items-center sm:gap-1"
     >
       {LEARN_ROUTES.map((item) => (
         <NavLink
@@ -25,7 +25,7 @@ export function LearnSubnav() {
           end={item.end}
           className={({ isActive }) =>
             cn(
-              'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-all',
+              'inline-flex min-h-11 items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight transition-colors sm:px-3 sm:whitespace-normal',
               isActive
                 ? 'bg-white text-neutral-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                 : 'text-neutral-600 hover:text-neutral-950',

@@ -11,14 +11,27 @@ export const isSupabaseConfigured = Boolean(
 
 let client: SupabaseClient | null = null;
 
-if (isSupabaseConfigured) {
-  client = createClient(supabaseUrl, supabaseAnonKey, {
+function createSupabaseClient(accessToken?: string): SupabaseClient {
+  return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      headers: accessToken
+        ? {
+            Authorization: `Bearer ${accessToken}`,
+          }
+        : {},
     },
   });
+}
+
+export { createSupabaseClient };
+
+if (isSupabaseConfigured) {
+  client = createSupabaseClient();
 }
 
 export const supabase = client;

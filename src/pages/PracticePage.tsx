@@ -618,36 +618,65 @@ export function PracticePage() {
                 <CardDescription>Ranked by verified points and quiz performance</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
+                <ol className="divide-y divide-neutral-100 xl:hidden">
+                  {leaderboard.map((row, idx) => (
+                    <li key={row.id} className="flex items-start justify-between gap-3 px-4 py-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-sm font-medium text-neutral-950">
+                          {row.name}
+                        </p>
+                        <p className="mt-1 break-all text-xs text-neutral-500">@{row.username}</p>
+                        <p className="mt-1 break-words text-xs text-neutral-600">
+                          {[row.colleges?.short_name || row.colleges?.name, row.branches?.code]
+                            .filter(Boolean)
+                            .join(' · ') || '—'}
+                        </p>
+                        <span className="mt-2 inline-flex max-w-full break-words rounded-md bg-neutral-100 px-2 py-1 text-[11px] font-medium capitalize text-neutral-700">
+                          {row.role}
+                        </span>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-[11px] text-neutral-500">
+                          Rank #{idx + 1}
+                        </p>
+                        <p className="mt-1 font-mono text-lg font-semibold text-neutral-950 tabular-nums">
+                          {row.points}
+                        </p>
+                        <p className="text-[11px] text-neutral-500">points</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <div className="hidden xl:block">
+                  <table className="w-full border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-y border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-500">
-                        <th className="py-3 px-4 w-16">Rank</th>
-                        <th className="py-3 px-4">Student</th>
-                        <th className="py-3 px-4">College / Branch</th>
-                        <th className="py-3 px-4">Role</th>
-                        <th className="py-3 px-4 text-right">Points</th>
+                        <th className="w-16 px-4 py-3">Rank</th>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">College / Branch</th>
+                        <th className="px-4 py-3">Role</th>
+                        <th className="px-4 py-3 text-right">Points</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
                       {leaderboard.map((row, idx) => (
-                        <tr key={row.id} className="hover:bg-neutral-50/80 transition-colors">
-                          <td className="py-3 px-4 font-mono text-xs text-neutral-600 tabular-nums">
+                        <tr key={row.id} className="transition-colors hover:bg-neutral-50/80">
+                          <td className="px-4 py-3 font-mono text-xs text-neutral-600 tabular-nums">
                             {String(idx + 1).padStart(2, '0')}
                           </td>
-                          <td className="py-3 px-4 font-medium text-neutral-950">
+                          <td className="px-4 py-3 font-medium text-neutral-950">
                             {row.name}{' '}
                             <span className="text-xs font-normal text-neutral-500">
                               @{row.username}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-xs text-neutral-600">
+                          <td className="px-4 py-3 text-xs text-neutral-600">
                             {[row.colleges?.short_name || row.colleges?.name, row.branches?.code]
                               .filter(Boolean)
                               .join(' · ') || '—'}
                           </td>
-                          <td className="py-3 px-4 text-xs text-neutral-600">{row.role}</td>
-                          <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-neutral-950 tabular-nums">
+                          <td className="px-4 py-3 text-xs text-neutral-600">{row.role}</td>
+                          <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-neutral-950 tabular-nums">
                             {row.points}
                           </td>
                         </tr>

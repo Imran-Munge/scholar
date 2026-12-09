@@ -208,7 +208,6 @@ export function SignupPage() {
             message="Run supabase/migrations/005_learning_hub_audit_and_dte_schema.sql and 006_dte_maharashtra_seed.sql in your Supabase SQL Editor to populate boards, colleges, courses, years, and semesters."
           />
         )}
-
         {googleExternalUrl && (
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 space-y-2.5">
             <p className="text-xs text-neutral-700 leading-relaxed">

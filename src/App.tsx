@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { ClerkProvider, HandleSSOCallback } from '@clerk/react';
 import { AuthProvider } from '@/src/contexts/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute } from '@/src/components/auth/ProtectedRoute';
 import { LoginPage } from '@/src/pages/auth/LoginPage';
@@ -21,12 +22,35 @@ import { BuildPage } from '@/src/pages/BuildPage';
 import { PracticePage } from '@/src/pages/PracticePage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
 
+function SSOCallbackPage() {
+  const navigate = useNavigate();
+
+  return (
+    <HandleSSOCallback
+      navigateToApp={({ decorateUrl }) => {
+        const destination = decorateUrl('/home');
+        if (destination.startsWith('http')) {
+          window.location.href = destination;
+          return;
+        }
+        navigate(destination);
+      }}
+      navigateToSignIn={() => navigate('/login')}
+      navigateToSignUp={() => navigate('/signup')}
+    />
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Routes>
+      <ClerkProvider
+        publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY}
+      >
+        <AuthProvider>
+          <Routes>
           {/* Public authentication routes */}
+          <Route path="/sso-callback" element={<SSOCallbackPage />} />
           <Route
             path="/login"
             element={
@@ -181,7 +205,8 @@ export default function App() {
           {/* Default route */}
           <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
-      </AuthProvider>
+        </AuthProvider>
+      </ClerkProvider>
     </BrowserRouter>
   );
 }
