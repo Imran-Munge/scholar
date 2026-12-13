@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -29,7 +29,13 @@ function GoogleIcon() {
 }
 
 export function SignupPage() {
-  const { signUp, signInWithGoogle, isConfigured } = useAuth();
+  const {
+    signUp,
+    verifySignUpEmailCode,
+    resendSignUpEmailCode,
+    signInWithGoogle,
+    isConfigured,
+  } = useAuth();
   const {
     boards,
     colleges,
@@ -44,6 +50,9 @@ export function SignupPage() {
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationLoading, setVerificationLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleExternalUrl, setGoogleExternalUrl] = useState<string | null>(null);
 
@@ -66,6 +75,7 @@ export function SignupPage() {
     watch,
     setValue,
     setError,
+    resetField,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -155,15 +165,41 @@ export function SignupPage() {
 
     try {
       const result = await signUp(values);
+      resetField('password');
       if (result.needsEmailVerification) {
+        setNeedsEmailVerification(true);
         setVerificationNotice(
-          'Account created. Check your inbox to verify your email address before logging in.',
+          'Check your inbox for the verification code to finish creating your account.',
         );
       } else {
         navigate('/home');
       }
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Unable to create account');
+    }
+  };
+
+  const handleVerifyEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setServerError(null);
+    setVerificationLoading(true);
+    try {
+      await verifySignUpEmailCode(verificationCode.trim());
+      navigate('/home');
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to verify your email address');
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
+
+  const handleResendVerificationCode = async () => {
+    setServerError(null);
+    try {
+      await resendSignUpEmailCode();
+      setVerificationNotice('A new verification code has been sent to your inbox.');
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to resend verification code');
     }
   };
 
@@ -194,6 +230,35 @@ export function SignupPage() {
       <div className="space-y-4">
         {serverError && <NoticeBanner tone="error" message={serverError} />}
         {verificationNotice && <NoticeBanner tone="success" message={verificationNotice} />}
+        {needsEmailVerification && (
+          <form onSubmit={handleVerifyEmail} className="space-y-3 rounded-lg border border-neutral-200 p-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="verificationCode">Email verification code</Label>
+              <Input
+                id="verificationCode"
+                autoComplete="one-time-code"
+                value={verificationCode}
+                onChange={(event) => setVerificationCode(event.target.value)}
+              />
+            </div>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={verificationLoading || !verificationCode.trim()}
+            >
+              {verificationLoading ? 'Verifying...' : 'Verify email and create account'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={verificationLoading}
+              onClick={handleResendVerificationCode}
+            >
+              Resend code
+            </Button>
+          </form>
+        )}
         {refError && (
           <NoticeBanner
             tone="error"
@@ -227,7 +292,7 @@ export function SignupPage() {
           type="button"
           variant="outline"
           className="w-full"
-          disabled={googleLoading || isSubmitting}
+          disabled={googleLoading || isSubmitting || needsEmailVerification}
           onClick={handleGoogleSignup}
         >
           <GoogleIcon />
@@ -417,7 +482,7 @@ export function SignupPage() {
             </div>
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting || googleLoading}>
+          <Button type="submit" className="w-full" disabled={isSubmitting || googleLoading || needsEmailVerification}>
             {isSubmitting ? 'Creating account...' : 'Create account'}
           </Button>
 

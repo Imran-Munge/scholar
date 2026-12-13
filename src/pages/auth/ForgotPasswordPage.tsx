@@ -40,11 +40,16 @@ export function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="Reset your password"
-      subtitle="Enter your registered email to receive a password recovery link."
+      subtitle="Enter your registered email to receive a password recovery code."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {serverError && <NoticeBanner tone="error" message={serverError} />}
         {sentMessage && <NoticeBanner tone="success" message={sentMessage} />}
+        {sentMessage && (
+          <Link to="/reset-password" className="block text-center text-sm font-medium text-neutral-950 hover:underline">
+            I have the recovery code
+          </Link>
+        )}
 
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>
@@ -59,7 +64,7 @@ export function ForgotPasswordPage() {
         </div>
 
         <Button type="submit" className="w-full" disabled={isSubmitting || !isConfigured}>
-          {isSubmitting ? 'Sending link...' : 'Send reset link'}
+          {isSubmitting ? 'Sending code...' : 'Send recovery code'}
         </Button>
 
         <p className="text-center text-xs text-neutral-500 pt-2">

@@ -21,6 +21,7 @@ import { OpportunitiesPage } from '@/src/pages/OpportunitiesPage';
 import { BuildPage } from '@/src/pages/BuildPage';
 import { PracticePage } from '@/src/pages/PracticePage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
+import { AdminDashboardPage } from '@/src/pages/admin/AdminDashboardPage';
 
 function SSOCallbackPage() {
   const navigate = useNavigate();
@@ -198,6 +199,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <AdminDashboardPage />
               </ProtectedRoute>
             }
           />

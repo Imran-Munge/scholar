@@ -42,7 +42,7 @@ const PRIORITY_LABELS: Record<RepeatedPriority, string> = {
 };
 
 export function RepeatedQuestionsPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     branches,
     diplomaYears,
@@ -50,7 +50,7 @@ export function RepeatedQuestionsPage() {
     getSemestersForYear,
     getSubjectsForContext,
   } = useReferenceData();
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   // Server-side filters
   const [search, setSearch] = useState('');

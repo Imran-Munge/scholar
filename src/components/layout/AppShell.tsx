@@ -8,6 +8,7 @@ import {
   Home,
   LogOut,
   Menu,
+  Shield,
   Target,
   User,
   Users,
@@ -30,14 +31,20 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { profile, user, signOut } = useAuth();
+  const { profile, user, signOut, platformRole, hasPermission, ownerBootstrapError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const navItems =
+    hasPermission('admin.dashboard.view')
+      || hasPermission('ambassador.dashboard.view')
+      || Boolean(ownerBootstrapError)
+      ? [...NAV_ITEMS, { label: 'Administration', to: '/admin', icon: Shield }]
+      : NAV_ITEMS;
 
   const currentSection =
-    NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Workspace';
+    navItems.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Workspace';
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -51,9 +58,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const displayName = profile?.name || user?.email?.split('@')[0] || 'Student';
   const displayUsername = profile?.username ? `@${profile.username}` : user?.email || '';
-  const displayRole = profile?.role
-    ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1)
-    : 'Student';
+  const displayRole = platformRole === 'SUPER_ADMIN'
+    ? 'Super Admin'
+    : platformRole === 'ADMIN'
+      ? 'Admin'
+      : platformRole === 'AMBASSADOR'
+        ? 'Ambassador'
+        : profile?.role
+          ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1)
+          : 'Student';
 
   const SidebarContent = (
     <div className="flex h-full flex-col justify-between bg-white">
@@ -77,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="p-3 space-y-1" aria-label="Main Navigation">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

@@ -58,7 +58,7 @@ type NoteSection =
 const PAGE_SIZE = 12;
 
 export function NotesPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     boards,
     diplomaYears,
@@ -69,7 +69,7 @@ export function NotesPage() {
     getSemestersForYear,
     getSubjectsForContext,
   } = useReferenceData();
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   // Server-side filter state
   const [section, setSection] = useState<NoteSection>('all');

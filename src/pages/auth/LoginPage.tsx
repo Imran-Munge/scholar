@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -26,12 +26,14 @@ function GoogleIcon() {
 }
 
 export function LoginPage() {
-  const { signIn, signInWithGoogle, user, isLoading } = useAuth();
+  const { signIn, verifySignInEmailCode, signInWithGoogle, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleExternalUrl, setGoogleExternalUrl] = useState<string | null>(null);
+  const [needsEmailCode, setNeedsEmailCode] = useState(false);
+  const [emailCode, setEmailCode] = useState('');
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -58,10 +60,25 @@ export function LoginPage() {
     setServerError(null);
     setGoogleExternalUrl(null);
     try {
-      await signIn(values.email, values.password);
-      navigate('/home');
+      const result = await signIn(values.email, values.password);
+      if (result.needsEmailCode) {
+        setNeedsEmailCode(true);
+      } else {
+        navigate('/home');
+      }
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Unable to sign in');
+    }
+  };
+
+  const handleVerifyEmailCode = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setServerError(null);
+    try {
+      await verifySignInEmailCode(emailCode.trim());
+      navigate('/home');
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Unable to verify sign-in code');
     }
   };
 
@@ -108,7 +125,7 @@ export function LoginPage() {
           type="button"
           variant="outline"
           className="w-full"
-          disabled={googleLoading || isSubmitting}
+          disabled={googleLoading || isSubmitting || needsEmailCode}
           onClick={handleGoogleLogin}
         >
           <GoogleIcon />
@@ -123,6 +140,22 @@ export function LoginPage() {
           <div className="flex-grow border-t border-neutral-200" />
         </div>
 
+        {needsEmailCode ? (
+          <form onSubmit={handleVerifyEmailCode} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="emailCode">Verification code</Label>
+              <Input
+                id="emailCode"
+                autoComplete="one-time-code"
+                value={emailCode}
+                onChange={(event) => setEmailCode(event.target.value)}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={isLoading || !emailCode.trim()}>
+              Verify and log in
+            </Button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
@@ -167,6 +200,7 @@ export function LoginPage() {
             </Link>
           </p>
         </form>
+        )}
       </div>
     </AuthLayout>
   );

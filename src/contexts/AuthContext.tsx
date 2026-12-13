@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession, useSignIn, useSignUp, useUser } from '@clerk/react';
-import { supabase } from '@/src/lib/supabase';
+import { setSupabaseAccessTokenProvider, supabase } from '@/src/lib/supabase';
 import type { Profile } from '@/src/types/database';
 
 export interface SignupPayload {
@@ -19,35 +19,56 @@ interface AuthContextValue {
   session: any;
   user: any;
   profile: Profile | null;
+  platformRole: PlatformRole;
+  permissions: string[];
+  ambassadorScopes: Array<{ college_id: string; branch_id: string | null }>;
+  accountStatus: {
+    profile_id: string | null;
+    suspended: boolean;
+    reason: string | null;
+    suspended_at: string | null;
+    suspended_until: string | null;
+  } | null;
+  hasPermission: (permission: string) => boolean;
   loading: boolean;
   isLoading: boolean;
   isConfigured: boolean;
+  profileError: string | null;
+  ownerBootstrapError: string | null;
   signUp: (payload: SignupPayload) => Promise<{ needsEmailVerification: boolean }>;
-  signIn: (email: string, password: string) => Promise<void>;
+  verifySignUpEmailCode: (code: string) => Promise<void>;
+  resendSignUpEmailCode: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<{ needsEmailCode: boolean }>;
+  verifySignInEmailCode: (code: string) => Promise<void>;
   signInWithGoogle: () => Promise<{ externalUrl?: string }>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
-  updatePassword: (newPassword: string) => Promise<void>;
+  updatePassword: (code: string, newPassword: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
+  retryProfileProvisioning: () => Promise<void>;
 }
+
+type PlatformRole = 'STUDENT' | 'AMBASSADOR' | 'ADMIN' | 'SUPER_ADMIN';
+type PlatformAccess = {
+  role: PlatformRole;
+  permissions: string[];
+  scopes: Array<{ college_id: string; branch_id: string | null }>;
+};
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const asUuidOrNull = (value?: string | null) => (value && UUID_REGEX.test(value) ? value : null);
-
-function uuidFromEmail(email: string): string {
-  let hash = 0;
-  for (let i = 0; i < email.length; i++) {
-    hash = ((hash << 5) - hash) + email.charCodeAt(i);
-    hash |= 0;
-  }
-  const hex = (Math.abs(hash) >>> 0).toString(16).padStart(8, '0');
-  const tail = Array.from(email).reduce((value, char) => (value * 33 + char.charCodeAt(0)) >>> 0, 5381);
-  const tailHex = tail.toString(16).padStart(8, '0');
-  return `${hex.slice(0, 8)}-${tailHex.slice(0, 4)}-4000-8000-${(hex + tailHex).slice(0, 12).padEnd(12, '0')}`;
-}
+const EMPTY_PLATFORM_ACCESS: PlatformAccess = {
+  role: 'STUDENT',
+  permissions: [],
+  scopes: [],
+};
 
 function getEmail(clerkUser: any): string {
   return clerkUser?.emailAddress || clerkUser?.email || clerkUser?.primaryEmailAddress?.emailAddress || '';
+}
+
+function throwClerkError(error: any, fallback: string): void {
+  if (error) throw new Error(error.message || fallback);
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -56,118 +77,316 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [platformAccess, setPlatformAccess] = useState<PlatformAccess>(EMPTY_PLATFORM_ACCESS);
+  const [accountStatus, setAccountStatus] = useState<AuthContextValue['accountStatus']>(null);
   const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [ownerBootstrapError, setOwnerBootstrapError] = useState<string | null>(null);
   const supabaseClient = useMemo(() => supabase, []);
   const clerkSession: any = useSession();
   const clerkUserResource: any = useUser();
   const signInResource: any = useSignIn();
   const signUpResource: any = useSignUp();
+  const sessionRef = useRef<any>(null);
+  const accountStatusRef = useRef<AuthContextValue['accountStatus']>(null);
+  const pendingSignupPayload = useRef<Partial<Omit<SignupPayload, 'email' | 'password'>> | null>(null);
 
   const clerkUser = clerkUserResource?.user;
   const clerkLoaded = clerkSession?.isLoaded ?? clerkUserResource?.isLoaded;
+  sessionRef.current = clerkSession?.session ?? null;
   const isConfigured = Boolean(supabase && !!supabaseClient);
 
-  useEffect(() => {
-    if (clerkLoaded !== undefined) setLoading(false);
-  }, [clerkLoaded]);
+  const refreshAccountStatus = useCallback(async () => {
+    if (!supabaseClient) throw new Error('Supabase is not configured.');
+    const { data, error } = await supabaseClient.rpc('my_account_status');
+    if (error) throw new Error(`Unable to verify account status: ${error.message}`);
+    const status = data as AuthContextValue['accountStatus'];
+    if (!status || typeof status !== 'object' || typeof status.suspended !== 'boolean') {
+      throw new Error('Account status response is invalid.');
+    }
+    accountStatusRef.current = status;
+    setAccountStatus(status);
+    if (status.suspended) {
+      setProfile(null);
+      setPlatformAccess(EMPTY_PLATFORM_ACCESS);
+    }
+    return status;
+  }, [supabaseClient]);
 
-  const fetchProfile = useCallback(async (email: string): Promise<Profile | null> => {
-    if (!supabaseClient || !email) return null;
-    const byEmail = await supabaseClient
+  useEffect(() => {
+    setSupabaseAccessTokenProvider(async () => {
+      const activeSession = sessionRef.current;
+      return activeSession ? activeSession.getToken() : null;
+    });
+    return () => setSupabaseAccessTokenProvider(null);
+  }, []);
+
+  const fetchProfile = useCallback(async (profileId: string): Promise<Profile> => {
+    if (!supabaseClient) throw new Error('Supabase is not configured.');
+    const { data, error } = await supabaseClient
       .from('profiles')
-      .select('*, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
-      .eq('email', email)
+      .select('id, name, username, role, board_id, college_id, course_id, branch_id, year_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, boards(*), colleges(*), branches!profiles_branch_id_fkey(*), diploma_years(*), semesters(*)')
+      .eq('id', profileId)
       .maybeSingle();
-    if (byEmail.data) return byEmail.data as unknown as Profile;
-    if (byEmail.error) console.error('Error loading profile:', byEmail.error.message);
-    return null;
+    if (error) throw new Error(`Unable to load account profile: ${error.message}`);
+    if (!data) throw new Error('The authenticated identity has no linked account profile.');
+    return data as unknown as Profile;
   }, [supabaseClient]);
 
   const ensureProfile = useCallback(async (clerkUserValue: any, payload?: Partial<SignupPayload>) => {
-    const email = getEmail(clerkUserValue);
-    if (!email || !supabaseClient) return null;
-    let nextProfile = await fetchProfile(email);
-    if (!nextProfile) {
-      const profileId = uuidFromEmail(email);
-      const name = payload?.name || clerkUserValue.fullName || clerkUserValue.firstName || 'Student';
-      const usernameSource = payload?.username || email.split('@')[0];
-      const row: Record<string, any> = {
-        id: profileId,
-        name,
-        username: usernameSource.toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 20),
-        email,
-        board_id: asUuidOrNull(payload?.board_id),
-        college_id: asUuidOrNull(payload?.college_id),
-        course_id: asUuidOrNull(payload?.course_id),
-        branch_id: asUuidOrNull(payload?.course_id),
-        year_id: asUuidOrNull(payload?.year_id),
-        semester_id: asUuidOrNull(payload?.semester_id),
-        role: 'student',
-        points: 0,
-        is_verified: false,
-        avatar_url: clerkUserValue.imageUrl || null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      const { data, error } = await supabaseClient
-        .from('profiles')
-        .upsert(row, { onConflict: 'id' })
-        .select('*, boards(*), colleges(*), branches(*), diploma_years(*), semesters(*)')
-        .maybeSingle();
-      if (!error && data) nextProfile = data as unknown as Profile;
-      else if (!error) nextProfile = row as unknown as Profile;
-      else console.error('Error creating profile:', error.message);
+    const clerkUserId = clerkUserValue?.id;
+    if (typeof clerkUserId !== 'string' || !clerkUserId) {
+      throw new Error('Clerk did not provide an authenticated user identifier.');
     }
+    if (!supabaseClient) throw new Error('Supabase is not configured.');
+
+    const status = await refreshAccountStatus();
+    if (status.suspended) {
+      setUser({
+        ...clerkUserValue,
+        id: status.profile_id,
+        clerkUserId,
+        emailAddress: getEmail(clerkUserValue),
+        email: getEmail(clerkUserValue),
+      });
+      throw new Error('This account is suspended. Contact a platform administrator for help.');
+    }
+
+    const email = getEmail(clerkUserValue);
+    const name = payload?.name || clerkUserValue.fullName || clerkUserValue.firstName || 'Student';
+    const username = payload?.username || email.split('@')[0] || clerkUserId;
+    const { data: profileId, error } = await supabaseClient.rpc('ensure_clerk_profile', {
+      p_name: name,
+      p_username: username,
+      p_board_id: asUuidOrNull(payload?.board_id),
+      p_college_id: asUuidOrNull(payload?.college_id),
+      p_course_id: asUuidOrNull(payload?.course_id),
+      p_year_id: asUuidOrNull(payload?.year_id),
+      p_semester_id: asUuidOrNull(payload?.semester_id),
+    });
+    if (error) throw new Error(`Unable to provision account profile: ${error.message}`);
+    if (typeof profileId !== 'string') {
+      throw new Error('Profile provisioning did not return a database identity.');
+    }
+
+    try {
+      const { error: bootstrapError } = await supabaseClient.functions.invoke('bootstrap-super-admin');
+      setOwnerBootstrapError(
+        bootstrapError
+          ? 'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.'
+          : null,
+      );
+    } catch {
+      setOwnerBootstrapError(
+        'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.',
+      );
+    }
+
+    const nextProfile = await fetchProfile(profileId);
+    const { data: accessData, error: accessError } = await supabaseClient.rpc('my_platform_access');
+    if (accessError) throw new Error(`Unable to load account permissions: ${accessError.message}`);
+    const access = accessData as PlatformAccess | null;
+    if (
+      !access
+      || !['STUDENT', 'AMBASSADOR', 'ADMIN', 'SUPER_ADMIN'].includes(access.role)
+      || !Array.isArray(access.permissions)
+      || !Array.isArray(access.scopes)
+    ) {
+      throw new Error('Account permission response is invalid.');
+    }
+    setPlatformAccess({
+      role: access.role,
+      permissions: Array.isArray(access.permissions) ? access.permissions : [],
+      scopes: Array.isArray(access.scopes) ? access.scopes : [],
+    });
     setProfile(nextProfile);
-    setUser({ ...clerkUserValue, id: nextProfile?.id || uuidFromEmail(email), emailAddress: email, email });
+    setUser({
+      ...clerkUserValue,
+      id: nextProfile.id,
+      clerkUserId,
+      emailAddress: email,
+      email,
+    });
+    setProfileError(null);
     return nextProfile;
-  }, [fetchProfile, supabaseClient]);
+  }, [fetchProfile, refreshAccountStatus, supabaseClient]);
 
   useEffect(() => {
-    if (!clerkLoaded) return;
+    if (clerkLoaded !== true || !clerkSession?.isSignedIn) return;
+    let active = true;
+    const checkAccountStatus = async () => {
+      try {
+        const wasSuspended = accountStatusRef.current?.suspended === true;
+        const status = await refreshAccountStatus();
+        if (!active) return;
+        if (wasSuspended && !status.suspended && !profile && clerkUser) {
+          setLoading(true);
+          try {
+            await ensureProfile(clerkUser, pendingSignupPayload.current ?? undefined);
+            setProfileError(null);
+          } catch (error) {
+            setProfileError(error instanceof Error ? error.message : 'Unable to restore account access.');
+          } finally {
+            setLoading(false);
+          }
+        }
+      } catch (error) {
+        if (active) {
+          setProfileError(error instanceof Error ? error.message : 'Unable to verify account status.');
+        }
+      }
+    };
+    void checkAccountStatus();
+    const intervalId = window.setInterval(() => void checkAccountStatus(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [clerkLoaded, clerkSession?.isSignedIn, clerkSession?.session, clerkUser, ensureProfile, profile, refreshAccountStatus]);
+
+  useEffect(() => {
+    if (clerkLoaded !== true) return;
     if (clerkSession?.isSignedIn && clerkUser) {
       setSession(clerkSession.session);
-      void ensureProfile(clerkUser);
+      if (user?.clerkUserId === clerkUser.id && profile) {
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setProfileError(null);
+      void ensureProfile(clerkUser, pendingSignupPayload.current ?? undefined)
+        .then(() => {
+          pendingSignupPayload.current = null;
+        })
+        .catch((error: unknown) => {
+          setProfile(null);
+          setUser(null);
+          setProfileError(error instanceof Error ? error.message : 'Unable to initialize account profile.');
+        })
+        .finally(() => setLoading(false));
     } else {
       setSession(null);
       setUser(null);
       setProfile(null);
+      setPlatformAccess(EMPTY_PLATFORM_ACCESS);
+      setAccountStatus(null);
+      accountStatusRef.current = null;
+      setProfileError(null);
+      setOwnerBootstrapError(null);
+      pendingSignupPayload.current = null;
+      setLoading(false);
     }
-  }, [clerkLoaded, clerkSession?.isSignedIn, clerkSession?.session, clerkUser, ensureProfile]);
+  }, [
+    clerkLoaded,
+    clerkSession?.isSignedIn,
+    clerkSession?.session,
+    clerkUser,
+    ensureProfile,
+    profile,
+    user?.clerkUserId,
+  ]);
 
   const signUp = async (payload: SignupPayload): Promise<{ needsEmailVerification: boolean }> => {
-    if (!signUpResource?.signUp?.create) throw new Error('Sign up is still loading');
-    const result = await signUpResource.signUp.create({
+    const clerkSignUp = signUpResource?.signUp;
+    if (!clerkSignUp?.password) throw new Error('Sign up is still loading.');
+    const { error } = await clerkSignUp.password({
       emailAddress: payload.email,
       password: payload.password,
       firstName: payload.name.split(' ')[0],
       lastName: payload.name.split(' ').slice(1).join(' ') || undefined,
     });
-    if (result?.status === 'complete') {
-      await signUpResource.setActive?.({ session: result.createdSessionId });
-      await ensureProfile({
-        id: result.createdUserId,
-        emailAddress: payload.email,
-        email: payload.email,
-        fullName: payload.name,
-        firstName: payload.name.split(' ')[0],
-        imageUrl: null,
-      }, payload);
+    throwClerkError(error, 'Unable to create account.');
+    pendingSignupPayload.current = {
+      name: payload.name,
+      username: payload.username,
+      board_id: payload.board_id,
+      college_id: payload.college_id,
+      course_id: payload.course_id,
+      year_id: payload.year_id,
+      semester_id: payload.semester_id,
+    };
+
+    if (clerkSignUp.status === 'complete') {
+      const { error: finalizeError } = await clerkSignUp.finalize();
+      throwClerkError(finalizeError, 'Unable to finish account creation.');
       return { needsEmailVerification: false };
     }
-    if (result?.unverifiedFields?.includes('email_address')) {
-      await signUpResource.signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
+
+    if (
+      clerkSignUp.status === 'missing_requirements' &&
+      clerkSignUp.unverifiedFields.includes('email_address')
+    ) {
+      const { error: sendCodeError } = await clerkSignUp.verifications.sendEmailCode();
+      throwClerkError(sendCodeError, 'Unable to send the account verification code.');
+      return { needsEmailVerification: true };
     }
-    return { needsEmailVerification: true };
+
+    throw new Error(`Account creation requires an unsupported verification step (${clerkSignUp.status}).`);
   };
 
-  const signIn = async (email: string, password: string) => {
-    if (!signInResource?.signIn?.create) throw new Error('Sign in is still loading');
-    const result = await signInResource.signIn.create({ identifier: email, password });
-    if (result?.status !== 'complete' || !result.createdSessionId) {
-      throw new Error('Additional authentication is required');
+  const verifySignUpEmailCode = async (code: string) => {
+    const clerkSignUp = signUpResource?.signUp;
+    if (!clerkSignUp?.verifications?.verifyEmailCode) {
+      throw new Error('Account verification is not ready yet.');
     }
-    await signInResource.setActive?.({ session: result.createdSessionId });
+    const { error } = await clerkSignUp.verifications.verifyEmailCode({ code });
+    throwClerkError(error, 'Unable to verify the account code.');
+    if (clerkSignUp.status !== 'complete') {
+      throw new Error('Email verification did not complete account creation.');
+    }
+
+    const { error: finalizeError } = await clerkSignUp.finalize();
+    throwClerkError(finalizeError, 'Unable to finish account creation.');
+  };
+
+  const resendSignUpEmailCode = async () => {
+    const clerkSignUp = signUpResource?.signUp;
+    if (!clerkSignUp?.verifications?.sendEmailCode) {
+      throw new Error('Account verification is not ready yet.');
+    }
+    const { error } = await clerkSignUp.verifications.sendEmailCode();
+    throwClerkError(error, 'Unable to resend the account verification code.');
+  };
+
+  const signIn = async (email: string, password: string): Promise<{ needsEmailCode: boolean }> => {
+    const clerkSignIn = signInResource?.signIn;
+    if (!clerkSignIn?.password) throw new Error('Sign in is still loading.');
+    const { error } = await clerkSignIn.password({ emailAddress: email, password });
+    throwClerkError(error, 'Unable to sign in.');
+
+    if (clerkSignIn.status === 'complete') {
+      const { error: finalizeError } = await clerkSignIn.finalize();
+      throwClerkError(finalizeError, 'Unable to finish sign in.');
+      return { needsEmailCode: false };
+    }
+
+    if (clerkSignIn.status === 'needs_client_trust' || clerkSignIn.status === 'needs_second_factor') {
+      const supportsEmailCode = clerkSignIn.supportedSecondFactors.some(
+        (factor: { strategy: string }) => factor.strategy === 'email_code',
+      );
+      if (!supportsEmailCode) {
+        throw new Error('This account requires a sign-in factor that this application does not support.');
+      }
+      const { error: sendCodeError } = await clerkSignIn.mfa.sendEmailCode();
+      throwClerkError(sendCodeError, 'Unable to send the sign-in verification code.');
+      return { needsEmailCode: true };
+    }
+
+    throw new Error(`Sign in requires an unsupported authentication step (${clerkSignIn.status}).`);
+  };
+
+  const verifySignInEmailCode = async (code: string) => {
+    const clerkSignIn = signInResource?.signIn;
+    if (!clerkSignIn?.mfa?.verifyEmailCode) throw new Error('Sign-in verification is not ready yet.');
+    const { error } = await clerkSignIn.mfa.verifyEmailCode({ code });
+    throwClerkError(error, 'Unable to verify the sign-in code.');
+    if (clerkSignIn.status !== 'complete') {
+      throw new Error('The required sign-in verification is not complete.');
+    }
+
+    const { error: finalizeError } = await clerkSignIn.finalize();
+    throwClerkError(finalizeError, 'Unable to finish sign in.');
   };
 
   const signInWithGoogle = async (): Promise<{ externalUrl?: string }> => {
@@ -191,43 +410,103 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setSession(null);
     setUser(null);
+    setPlatformAccess(EMPTY_PLATFORM_ACCESS);
+    setAccountStatus(null);
+    accountStatusRef.current = null;
+    setProfileError(null);
+    setOwnerBootstrapError(null);
+    pendingSignupPayload.current = null;
   };
 
   const requestPasswordReset = async (email: string) => {
-    if (!signInResource?.signIn?.create) throw new Error('Password recovery is still loading');
-    const signInAttempt = await signInResource.signIn.create({ identifier: email });
-    if (typeof signInAttempt.prepareFirstFactor === 'function') {
-      await signInAttempt.prepareFirstFactor({ strategy: 'reset_password_email_code' });
-    } else {
-      await signInResource.signIn.prepareFirstFactor({ strategy: 'reset_password_email_code' });
-    }
+    const clerkSignIn = signInResource?.signIn;
+    if (!clerkSignIn?.create) throw new Error('Password recovery is still loading.');
+    const { error: createError } = await clerkSignIn.create({ identifier: email });
+    throwClerkError(createError, 'Unable to start password recovery.');
+    const { error: sendCodeError } = await clerkSignIn.resetPasswordEmailCode.sendCode();
+    throwClerkError(sendCodeError, 'Unable to send the password recovery code.');
   };
 
-  const updatePassword = async (_newPassword: string) => {
-    throw new Error('Password reset completion must be opened from the Clerk reset email link.');
+  const updatePassword = async (code: string, newPassword: string) => {
+    const clerkSignIn = signInResource?.signIn;
+    if (!clerkSignIn?.resetPasswordEmailCode) {
+      throw new Error('Password recovery is not ready yet.');
+    }
+
+    const { error: verifyError } = await clerkSignIn.resetPasswordEmailCode.verifyCode({ code });
+    throwClerkError(verifyError, 'Unable to verify the password recovery code.');
+    if (clerkSignIn.status !== 'needs_new_password') {
+      throw new Error('The recovery code did not authorize a password change.');
+    }
+
+    const { error: passwordError } = await clerkSignIn.resetPasswordEmailCode.submitPassword({
+      password: newPassword,
+      signOutOfOtherSessions: true,
+    });
+    throwClerkError(passwordError, 'Unable to update the password.');
+    if (clerkSignIn.status !== 'complete') {
+      throw new Error('Password recovery did not complete sign in.');
+    }
+
+    const { error: finalizeError } = await clerkSignIn.finalize();
+    throwClerkError(finalizeError, 'Password was updated, but the new session could not be activated.');
   };
 
   const refreshProfile = useCallback(async () => {
-    const email = getEmail(clerkUser);
-    if (!email) return setProfile(null);
-    setProfile(await fetchProfile(email));
-  }, [clerkUser, fetchProfile]);
+    if (!clerkUser) {
+      setProfile(null);
+      return;
+    }
+    await ensureProfile(clerkUser);
+  }, [clerkUser, ensureProfile]);
+
+  const retryProfileProvisioning = useCallback(async () => {
+    if (!clerkUser) throw new Error('No signed-in Clerk user is available.');
+    setLoading(true);
+    setProfileError(null);
+    try {
+      await ensureProfile(clerkUser, pendingSignupPayload.current ?? undefined);
+      pendingSignupPayload.current = null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to initialize account profile.';
+      setProfileError(message);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, [clerkUser, ensureProfile]);
+
+  const hasPermission = useCallback(
+    (permission: string) => platformAccess.permissions.includes(permission),
+    [platformAccess.permissions],
+  );
 
   return (
     <AuthContext.Provider value={{
       session,
       user,
       profile,
+      platformRole: platformAccess.role,
+      permissions: platformAccess.permissions,
+      ambassadorScopes: platformAccess.scopes,
+      accountStatus,
+      hasPermission,
       loading,
       isLoading: loading,
       isConfigured,
+      profileError,
+      ownerBootstrapError,
       signUp,
+      verifySignUpEmailCode,
+      resendSignUpEmailCode,
       signIn,
+      verifySignInEmailCode,
       signInWithGoogle,
       signOut,
       requestPasswordReset,
       updatePassword,
       refreshProfile,
+      retryProfileProvisioning,
     }}>
       {children}
     </AuthContext.Provider>

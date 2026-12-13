@@ -63,7 +63,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export function SessionsPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     branches,
     diplomaYears,
@@ -71,7 +71,7 @@ export function SessionsPage() {
     getSemestersForYear,
     getSubjectsForContext,
   } = useReferenceData();
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   // Server-side filters
   const [search, setSearch] = useState('');

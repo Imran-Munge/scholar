@@ -39,7 +39,7 @@ import { NativeSelect } from '@/src/components/ui/select';
 const PAGE_SIZE = 12;
 
 export function QuestionPapersPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     boards,
     diplomaYears,
@@ -50,7 +50,7 @@ export function QuestionPapersPage() {
     getSemestersForYear,
     getSubjectsForContext,
   } = useReferenceData();
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   // Server-side filters
   const [search, setSearch] = useState('');

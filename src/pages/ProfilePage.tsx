@@ -44,7 +44,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
 
 export function ProfilePage() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, hasPermission } = useAuth();
   const {
     boards,
     colleges,
@@ -130,7 +130,7 @@ export function ProfilePage() {
       setCertificates(signedCertificates);
       setVerifications((verRes.data as VerificationRequest[]) ?? []);
 
-      if (profile?.role === 'admin') {
+      if (hasPermission('admin.users.view')) {
         const queueRes = await client
           .from('verification_requests')
           .select('*, profiles!verification_requests_user_id_fkey(id, name, username, role)')
@@ -145,7 +145,7 @@ export function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.role, user?.id]);
+  }, [hasPermission, user?.id]);
 
   useEffect(() => {
     void loadProfileData();
@@ -384,26 +384,16 @@ export function ProfilePage() {
     decision: 'approved' | 'rejected',
   ) => {
     if (!supabase || !user?.id) return;
+    const reason = window.prompt('Enter a reason for this verification decision:');
+    if (!reason?.trim()) return;
     setError(null);
     try {
-      const { error: reqErr } = await supabase
-        .from('verification_requests')
-        .update({
-          status: decision,
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq('id', req.id);
-      if (reqErr) throw reqErr;
-
-      if (decision === 'approved') {
-        const { error: profErr } = await supabase
-          .from('profiles')
-          .update({ role: req.requested_role, is_verified: true })
-          .eq('id', req.user_id);
-        if (profErr) throw profErr;
-      }
-
+      const { error: reviewError } = await supabase.rpc('admin_review_profile_verification', {
+        p_request_id: req.id,
+        p_decision: decision,
+        p_reason: reason.trim(),
+      });
+      if (reviewError) throw reviewError;
       await loadProfileData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update verification status');
@@ -425,7 +415,7 @@ export function ProfilePage() {
           <TabsTrigger value="portfolio">Portfolio</TabsTrigger>
           <TabsTrigger value="achievements">Achievements</TabsTrigger>
           <TabsTrigger value="verification">Verification</TabsTrigger>
-          {profile?.role === 'admin' && (
+          {hasPermission('admin.academics.manage') && (
             <TabsTrigger value="academics">Academic Data</TabsTrigger>
           )}
         </TabsList>
@@ -956,7 +946,7 @@ export function ProfilePage() {
           </div>
 
           {/* Admin Review Panel */}
-          {profile?.role === 'admin' && (
+          {hasPermission('admin.users.view') && (
             <Card>
               <CardHeader>
                 <CardTitle>Admin Verification Queue</CardTitle>
@@ -1004,7 +994,7 @@ export function ProfilePage() {
           )}
         </TabsContent>
 
-        {profile?.role === 'admin' && (
+        {hasPermission('admin.academics.manage') && (
           <TabsContent value="academics" className="space-y-6">
             <AdminAcademicManager />
           </TabsContent>

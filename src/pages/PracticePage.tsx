@@ -29,7 +29,7 @@ import { NativeSelect } from '@/src/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 
 export function PracticePage() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, hasPermission } = useAuth();
   const { subjects } = useReferenceData();
   const [tab, setTab] = useState<'quizzes' | 'study-planner' | 'leaderboards'>('quizzes');
   const [loading, setLoading] = useState(true);
@@ -62,7 +62,7 @@ export function PracticePage() {
   const [draftCorrect, setDraftCorrect] = useState(0);
 
   const canCreateQuiz =
-    profile?.role === 'admin' ||
+    hasPermission('admin.content.moderate') ||
     (profile?.is_verified === true && (profile.role === 'mentor' || profile.role === 'topper'));
 
   const loadPractice = useCallback(async () => {
@@ -91,7 +91,7 @@ export function PracticePage() {
           .order('target_date', { ascending: true }),
         supabase
           .from('profiles')
-          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches!profiles_branch_id_fkey(*)')
           .order('points', { ascending: false })
           .limit(25),
       ]);
