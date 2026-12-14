@@ -90,21 +90,21 @@ async function retryTransientSupabaseRequest<T extends { error: { message?: stri
   let lastResult: T | null = null;
   let lastThrownError: unknown = null;
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const result = await operation();
       lastResult = result;
-      if (!result.error || !isTransientNetworkError(result.error) || attempt === 2) {
+      if (!result.error || !isTransientNetworkError(result.error) || attempt === 4) {
         return result;
       }
     } catch (error) {
-      if (!isTransientNetworkError(error) || attempt === 2) {
+      if (!isTransientNetworkError(error) || attempt === 4) {
         throw error;
       }
       lastThrownError = error;
     }
 
-    await new Promise((resolve) => window.setTimeout(resolve, 350 * (attempt + 1)));
+    await new Promise((resolve) => window.setTimeout(resolve, Math.min(500 * 2 ** attempt, 4_000)));
   }
 
   if (lastResult) return lastResult;
