@@ -18,7 +18,6 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { cn, getInitials } from '@/src/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { Button } from '@/src/components/ui/button';
-import { SiteFooter } from '@/src/components/layout/SiteFooter';
 
 const NAV_ITEMS = [
   { label: 'Home', to: '/home', icon: Home },
@@ -234,7 +233,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="app-shell-main flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
           {children}
         </main>
-        <SiteFooter />
       </div>
     </div>
   );

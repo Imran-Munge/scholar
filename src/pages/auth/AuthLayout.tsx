@@ -2,7 +2,6 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { isSupabaseConfigured } from '@/src/lib/supabase';
 import { NoticeBanner } from '@/src/components/shared/Feedback';
-import { SiteFooter } from '@/src/components/layout/SiteFooter';
 import { Seo } from '@/src/components/seo/Seo';
 
 const AUTH_PAGE_SEO: Record<string, { title: string; description: string }> = {
@@ -80,7 +79,6 @@ export function AuthLayout({
         </div>
       </main>
 
-      <SiteFooter />
     </div>
   );
 }

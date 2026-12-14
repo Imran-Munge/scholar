@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { SiteFooter } from '@/src/components/layout/SiteFooter';
 
-export function PublicSiteLayout({ children }: { children: ReactNode }) {
+export function PublicSiteLayout({
+  children,
+  showFooter = false,
+}: {
+  children: ReactNode;
+  showFooter?: boolean;
+}) {
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-neutral-950">
       <header className="border-b border-neutral-200 bg-white">
@@ -19,7 +25,7 @@ export function PublicSiteLayout({ children }: { children: ReactNode }) {
             <Link to="/contact" className="nav-link hidden min-h-11 items-center rounded-lg px-2.5 text-sm text-neutral-600 hover:text-neutral-950 sm:inline-flex">
               Contact
             </Link>
-            <Link to="/login" className="nav-link inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 sm:px-3">
+            <Link to="/login" className="nav-link hidden min-h-11 items-center rounded-lg px-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 min-[360px]:inline-flex sm:px-3">
               Log in
             </Link>
             <Link
@@ -34,7 +40,7 @@ export function PublicSiteLayout({ children }: { children: ReactNode }) {
       </header>
 
       <main className="flex-1">{children}</main>
-      <SiteFooter />
+      {showFooter && <SiteFooter />}
     </div>
   );
 }

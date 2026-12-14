@@ -1,33 +1,46 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { ClerkProvider, HandleSSOCallback } from '@clerk/react';
 import { AuthProvider } from '@/src/contexts/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute } from '@/src/components/auth/ProtectedRoute';
-import { LoginPage } from '@/src/pages/auth/LoginPage';
-import { SignupPage } from '@/src/pages/auth/SignupPage';
-import { ForgotPasswordPage } from '@/src/pages/auth/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/src/pages/auth/ResetPasswordPage';
-import { HomePage } from '@/src/pages/HomePage';
-import { LearningHubOverviewPage } from '@/src/pages/learn/LearningHubOverviewPage';
-import { NotesPage } from '@/src/pages/learn/NotesPage';
-import { SessionsPage } from '@/src/pages/learn/SessionsPage';
-import { QuestionPapersPage } from '@/src/pages/learn/QuestionPapersPage';
-import { PreviousYearPapersPage } from '@/src/pages/learn/PreviousYearPapersPage';
-import { UnitPapersPage } from '@/src/pages/learn/UnitPapersPage';
-import { RepeatedQuestionsPage } from '@/src/pages/learn/RepeatedQuestionsPage';
-import { ImportantQuestionsPage } from '@/src/pages/learn/ImportantQuestionsPage';
-import { GuidancePage } from '@/src/pages/GuidancePage';
-import { CommunityPage } from '@/src/pages/CommunityPage';
-import { OpportunitiesPage } from '@/src/pages/OpportunitiesPage';
-import { BuildPage } from '@/src/pages/BuildPage';
-import { PracticePage } from '@/src/pages/PracticePage';
-import { ProfilePage } from '@/src/pages/ProfilePage';
-import { AdminDashboardPage } from '@/src/pages/admin/AdminDashboardPage';
-import { AboutPage } from '@/src/pages/AboutPage';
-import { ContactPage } from '@/src/pages/ContactPage';
-import { PrivacyPage } from '@/src/pages/PrivacyPage';
-import { PublicHomePage } from '@/src/pages/PublicHomePage';
-import { TermsPage } from '@/src/pages/TermsPage';
 import { Seo } from '@/src/components/seo/Seo';
+
+const LoginPage = lazy(() => import('@/src/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const SignupPage = lazy(() => import('@/src/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
+const ForgotPasswordPage = lazy(() => import('@/src/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('@/src/pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
+const HomePage = lazy(() => import('@/src/pages/HomePage').then((m) => ({ default: m.HomePage })));
+const LearningHubOverviewPage = lazy(() => import('@/src/pages/learn/LearningHubOverviewPage').then((m) => ({ default: m.LearningHubOverviewPage })));
+const NotesPage = lazy(() => import('@/src/pages/learn/NotesPage').then((m) => ({ default: m.NotesPage })));
+const SessionsPage = lazy(() => import('@/src/pages/learn/SessionsPage').then((m) => ({ default: m.SessionsPage })));
+const QuestionPapersPage = lazy(() => import('@/src/pages/learn/QuestionPapersPage').then((m) => ({ default: m.QuestionPapersPage })));
+const PreviousYearPapersPage = lazy(() => import('@/src/pages/learn/PreviousYearPapersPage').then((m) => ({ default: m.PreviousYearPapersPage })));
+const UnitPapersPage = lazy(() => import('@/src/pages/learn/UnitPapersPage').then((m) => ({ default: m.UnitPapersPage })));
+const RepeatedQuestionsPage = lazy(() => import('@/src/pages/learn/RepeatedQuestionsPage').then((m) => ({ default: m.RepeatedQuestionsPage })));
+const ImportantQuestionsPage = lazy(() => import('@/src/pages/learn/ImportantQuestionsPage').then((m) => ({ default: m.ImportantQuestionsPage })));
+const GuidancePage = lazy(() => import('@/src/pages/GuidancePage').then((m) => ({ default: m.GuidancePage })));
+const CommunityPage = lazy(() => import('@/src/pages/CommunityPage').then((m) => ({ default: m.CommunityPage })));
+const OpportunitiesPage = lazy(() => import('@/src/pages/OpportunitiesPage').then((m) => ({ default: m.OpportunitiesPage })));
+const BuildPage = lazy(() => import('@/src/pages/BuildPage').then((m) => ({ default: m.BuildPage })));
+const PracticePage = lazy(() => import('@/src/pages/PracticePage').then((m) => ({ default: m.PracticePage })));
+const ProfilePage = lazy(() => import('@/src/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const AdminDashboardPage = lazy(() => import('@/src/pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
+const AboutPage = lazy(() => import('@/src/pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazy(() => import('@/src/pages/ContactPage').then((m) => ({ default: m.ContactPage })));
+const PrivacyPage = lazy(() => import('@/src/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
+const PublicHomePage = lazy(() => import('@/src/pages/PublicHomePage').then((m) => ({ default: m.PublicHomePage })));
+const TermsPage = lazy(() => import('@/src/pages/TermsPage').then((m) => ({ default: m.TermsPage })));
+const NotFoundPage = lazy(() => import('@/src/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] px-6" role="status">
+      <p className="rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600 shadow-sm">
+        Loading Backbench...
+      </p>
+    </div>
+  );
+}
 
 function SSOCallbackPage() {
   const navigate = useNavigate();
@@ -63,7 +76,8 @@ export default function App() {
         publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY}
       >
         <AuthProvider>
-          <Routes>
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <Routes>
           <Route path="/" element={<PublicHomePage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
@@ -231,9 +245,10 @@ export default function App() {
             }
           />
 
-          {/* Default route */}
-          <Route path="*" element={<Navigate to="/home" replace />} />
-        </Routes>
+          <Route path="/404" element={<NotFoundPage />} />
+          <Route path="*" element={<Navigate to="/404" replace />} />
+            </Routes>
+          </Suspense>
         </AuthProvider>
       </ClerkProvider>
     </BrowserRouter>
