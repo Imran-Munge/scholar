@@ -44,7 +44,7 @@ export function LoginPage() {
       searchParams.get('error') ||
       hashParams.get('error');
     if (oauthErr) {
-      setServerError(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
+      setServerError(oauthErr);
     }
   }, [location.hash, location.search]);
 
