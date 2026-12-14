@@ -49,7 +49,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/ta
 type CommunityTab = 'communities' | 'feed' | 'students' | 'messages';
 
 export function CommunityPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const { colleges } = useReferenceData();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -77,7 +77,7 @@ export function CommunityPage() {
   const [postModalOpen, setPostModalOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   const loadCommunityData = useCallback(async () => {
     if (!supabase || !user?.id) {
@@ -103,7 +103,7 @@ export function CommunityPage() {
           .order('created_at', { ascending: true }),
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*), semesters(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches!profiles_branch_id_fkey(*), semesters(*)')
           .order('name', { ascending: true }),
         supabase.from('blocks').select('*').eq('blocker_id', user.id),
         supabase
@@ -132,7 +132,7 @@ export function CommunityPage() {
       }
       setCommentsByPost(grouped);
 
-      setStudents((studRes.data as Profile[]) ?? []);
+      setStudents((studRes.data as unknown as Profile[]) ?? []);
       setBlocks((blockRes.data as Block[]) ?? []);
       const convList = (convRes.data as Conversation[]) ?? [];
       setConversations(convList);

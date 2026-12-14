@@ -1,5 +1,5 @@
 -- 001_initial_schema.sql
--- Complete PostgreSQL schema for Scholaris on Supabase
+-- Complete PostgreSQL schema for Backbench on Supabase
 
 create extension if not exists "pgcrypto";
 
@@ -131,6 +131,7 @@ create index if not exists idx_profiles_role on public.profiles(role);
 create index if not exists idx_profiles_college_branch_sem on public.profiles(college_id, branch_id, semester_id);
 create index if not exists idx_profiles_points on public.profiles(points desc);
 
+drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at
   before update on public.profiles
   for each row execute function public.set_updated_at();
@@ -173,6 +174,7 @@ create index if not exists idx_notes_subject on public.notes(subject_id);
 create index if not exists idx_notes_branch_sem on public.notes(branch_id, semester_id);
 create index if not exists idx_notes_author on public.notes(author_id);
 
+drop trigger if exists trg_notes_updated_at on public.notes;
 create trigger trg_notes_updated_at
   before update on public.notes
   for each row execute function public.set_updated_at();
@@ -197,6 +199,7 @@ create table if not exists public.sessions (
 create index if not exists idx_sessions_type_status on public.sessions(session_type, status);
 create index if not exists idx_sessions_scheduled_at on public.sessions(scheduled_at asc);
 
+drop trigger if exists trg_sessions_updated_at on public.sessions;
 create trigger trg_sessions_updated_at
   before update on public.sessions
   for each row execute function public.set_updated_at();
@@ -327,6 +330,7 @@ create table if not exists public.projects (
 create index if not exists idx_projects_owner on public.projects(owner_id);
 create index if not exists idx_projects_status on public.projects(status, created_at desc);
 
+drop trigger if exists trg_projects_updated_at on public.projects;
 create trigger trg_projects_updated_at
   before update on public.projects
   for each row execute function public.set_updated_at();
@@ -362,6 +366,7 @@ create table if not exists public.team_join_requests (
 create index if not exists idx_team_join_requests_team on public.team_join_requests(team_id, status);
 create index if not exists idx_team_join_requests_requester on public.team_join_requests(requester_id);
 
+drop trigger if exists trg_team_join_requests_updated_at on public.team_join_requests;
 create trigger trg_team_join_requests_updated_at
   before update on public.team_join_requests
   for each row execute function public.set_updated_at();
@@ -381,6 +386,7 @@ create table if not exists public.communities (
 
 create index if not exists idx_communities_college on public.communities(college_id, is_active);
 
+drop trigger if exists trg_communities_updated_at on public.communities;
 create trigger trg_communities_updated_at
   before update on public.communities
   for each row execute function public.set_updated_at();
@@ -400,6 +406,7 @@ create table if not exists public.community_posts (
 create index if not exists idx_community_posts_created on public.community_posts(created_at desc);
 create index if not exists idx_community_posts_community on public.community_posts(community_id);
 
+drop trigger if exists trg_community_posts_updated_at on public.community_posts;
 create trigger trg_community_posts_updated_at
   before update on public.community_posts
   for each row execute function public.set_updated_at();
@@ -416,6 +423,7 @@ create table if not exists public.community_comments (
 
 create index if not exists idx_community_comments_post on public.community_comments(post_id, created_at asc);
 
+drop trigger if exists trg_community_comments_updated_at on public.community_comments;
 create trigger trg_community_comments_updated_at
   before update on public.community_comments
   for each row execute function public.set_updated_at();
@@ -465,6 +473,7 @@ begin
 end;
 $$;
 
+drop trigger if exists trg_messages_bump_conversation on public.messages;
 create trigger trg_messages_bump_conversation
   after insert on public.messages
   for each row execute function public.bump_conversation_last_message();
@@ -529,6 +538,7 @@ create table if not exists public.study_plans (
 
 create index if not exists idx_study_plans_user_date on public.study_plans(user_id, target_date asc);
 
+drop trigger if exists trg_study_plans_updated_at on public.study_plans;
 create trigger trg_study_plans_updated_at
   before update on public.study_plans
   for each row execute function public.set_updated_at();

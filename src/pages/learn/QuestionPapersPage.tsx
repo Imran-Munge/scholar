@@ -6,7 +6,8 @@ import { Bookmark, Download, Eye, FileText, Flag, Plus, Trash2 } from 'lucide-re
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { verifyAndOpenDownload } from '@/src/lib/learningUtils';
-import { supabase, uploadFileToBucket } from '@/src/lib/supabase';
+import { supabase } from '@/src/lib/supabase';
+import { deleteEducationalFile, getEducationalFileDownloadUrl, uploadEducationalFile } from '@/src/lib/storage';
 import { formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
 import { questionPaperSchema, validateLearningFile } from '@/src/lib/validators';
 import type { QuestionPaper } from '@/src/types/database';
@@ -39,7 +40,7 @@ import { NativeSelect } from '@/src/components/ui/select';
 const PAGE_SIZE = 12;
 
 export function QuestionPapersPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     boards,
     diplomaYears,
@@ -50,7 +51,7 @@ export function QuestionPapersPage() {
     getSemestersForYear,
     getSubjectsForContext,
   } = useReferenceData();
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   // Server-side filters
   const [search, setSearch] = useState('');
@@ -353,7 +354,7 @@ export function QuestionPapersPage() {
     }
 
     try {
-      const uploaded = await uploadFileToBucket('question-papers', user.id, selectedFile!);
+      const uploaded = await uploadEducationalFile('question-papers', selectedFile!);
       const subjectObj = subjects.find((s) => s.id === values.subject_id);
       const { error: insErr } = await supabase.from('question_papers').insert({
         title: values.title,
@@ -367,8 +368,11 @@ export function QuestionPapersPage() {
         exam_session: values.exam_session || null,
         exam_type: values.exam_type,
         file_path: uploaded.path,
-        file_url: uploaded.url,
+        file_url: '',
         file_name: selectedFile!.name,
+        file_provider: 'backblaze',
+        file_object_key: uploaded.object_key,
+        storage_file_id: uploaded.storage_file_id,
         uploaded_by: user.id,
       });
       if (insErr) throw insErr;
@@ -418,10 +422,16 @@ export function QuestionPapersPage() {
   };
 
   const handleDownloadPaper = async (paper: QuestionPaper) => {
-    if (!supabase || !paper.file_url) return;
+    if (!supabase) return;
     setError(null);
     try {
-      await verifyAndOpenDownload(paper.file_url, paper.file_name || undefined);
+      if (paper.file_provider === 'backblaze') {
+        const download = await getEducationalFileDownloadUrl('question_paper', paper.id);
+        await verifyAndOpenDownload(download.url, download.file_name || paper.file_name || undefined);
+      } else {
+        if (!paper.file_url) throw new Error('Legacy file URL is unavailable.');
+        await verifyAndOpenDownload(paper.file_url, paper.file_name || undefined);
+      }
       const { error: rpcErr } = await supabase.rpc('increment_question_paper_downloads', {
         p_paper_id: paper.id,
       });
@@ -441,6 +451,12 @@ export function QuestionPapersPage() {
     if (!supabase) return;
     setError(null);
     try {
+      if (paper.file_provider === 'backblaze') {
+        await deleteEducationalFile('question_paper', paper.id);
+        setSuccess('Question paper deleted.');
+        await loadPapers();
+        return;
+      }
       const { error: delErr } = await supabase.from('question_papers').delete().eq('id', paper.id);
       if (delErr) throw delErr;
       if (paper.file_path) {
@@ -751,7 +767,18 @@ export function QuestionPapersPage() {
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
-                        {isSafeHttpUrl(qp.file_url) && (
+                        {qp.file_provider === 'backblaze' ? (
+                          <>
+                            <Button size="sm" variant="outline" onClick={() => handleDownloadPaper(qp)}>
+                              <Eye className="h-3.5 w-3.5" />
+                              View
+                            </Button>
+                            <Button type="button" size="sm" onClick={() => handleDownloadPaper(qp)}>
+                              <Download className="h-3.5 w-3.5" />
+                              Download
+                            </Button>
+                          </>
+                        ) : isSafeHttpUrl(qp.file_url) && (
                           <>
                             <Button size="sm" variant="outline" asChild>
                               <a href={qp.file_url} target="_blank" rel="noopener noreferrer">

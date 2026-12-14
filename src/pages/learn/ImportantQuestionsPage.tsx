@@ -43,7 +43,7 @@ const IMPORTANCE_LABELS: Record<ExamImportance, string> = {
 };
 
 export function ImportantQuestionsPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     branches,
     diplomaYears,
@@ -52,7 +52,7 @@ export function ImportantQuestionsPage() {
     getSubjectsForContext,
   } = useReferenceData();
 
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
   const isVerifiedEducator =
     isAdmin ||
     ((profile?.role === 'topper' || profile?.role === 'mentor') && Boolean(profile?.is_verified));

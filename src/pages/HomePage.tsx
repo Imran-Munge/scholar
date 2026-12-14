@@ -31,7 +31,7 @@ import { Input, Textarea } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
 
 export function HomePage() {
-  const { profile, user } = useAuth();
+  const { profile, user, hasPermission } = useAuth();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [upcomingSessions, setUpcomingSessions] = useState<Session[]>([]);
@@ -195,7 +195,7 @@ export function HomePage() {
           .filter(Boolean)
           .join(' · ') || 'Your academic workspace'}
         action={
-          profile?.role === 'admin' ? (
+          hasPermission('admin.announcements.manage') ? (
             <Dialog open={annOpen} onOpenChange={setAnnOpen}>
               <DialogTrigger asChild>
                 <Button size="sm">

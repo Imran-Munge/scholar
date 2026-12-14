@@ -25,8 +25,8 @@ export function ResponsiveFilterBar({
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)] space-y-3">
       {/* Top row: Search + Mobile Filters toggle + Desktop Reset */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1">
           <Search className="h-4 w-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             value={search}
@@ -41,7 +41,7 @@ export function ResponsiveFilterBar({
           variant="outline"
           size="sm"
           onClick={() => setMobileFiltersOpen((prev) => !prev)}
-          className="md:hidden h-10"
+          className="min-h-11 md:hidden"
         >
           {mobileFiltersOpen ? (
             <X className="h-4 w-4" />

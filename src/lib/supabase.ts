@@ -3,22 +3,49 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim() || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
 
+function isAllowedSupabaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' ||
+      (import.meta.env.DEV &&
+        url.protocol === 'http:' &&
+        ['localhost', '127.0.0.1'].includes(url.hostname))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-    supabaseAnonKey &&
-    (supabaseUrl.startsWith('https://') || supabaseUrl.startsWith('http://')),
+  supabaseAnonKey && isAllowedSupabaseUrl(supabaseUrl),
 );
 
 let client: SupabaseClient | null = null;
 
-if (isSupabaseConfigured) {
-  client = createClient(supabaseUrl, supabaseAnonKey, {
+let accessTokenProvider: () => Promise<string | null> = async () => null;
+
+export function setSupabaseAccessTokenProvider(
+  provider: (() => Promise<string | null>) | null,
+): void {
+  accessTokenProvider = provider ?? (async () => null);
+}
+
+function createSupabaseClient(): SupabaseClient {
+  return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
     },
+    accessToken: () => accessTokenProvider(),
   });
+}
+
+export { createSupabaseClient };
+
+if (isSupabaseConfigured) {
+  client = createSupabaseClient();
 }
 
 export const supabase = client;
@@ -55,7 +82,7 @@ export async function uploadFileToBucket(
     throw new Error(uploadError.message);
   }
 
-  if (bucket === 'verification-proofs') {
+  if (bucket === 'verification-proofs' || bucket === 'certificates') {
     const { data: signedData, error: signedError } = await supabase.storage
       .from(bucket)
       .createSignedUrl(filePath, 60 * 60 * 24 * 7);

@@ -16,7 +16,8 @@ import {
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { verifyAndOpenDownload } from '@/src/lib/learningUtils';
-import { supabase, uploadFileToBucket } from '@/src/lib/supabase';
+import { supabase } from '@/src/lib/supabase';
+import { deleteEducationalFile, getEducationalFileDownloadUrl, uploadEducationalFile } from '@/src/lib/storage';
 import { formatFileSize, formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
 import { noteSchema, validateLearningFile } from '@/src/lib/validators';
 import type { Note } from '@/src/types/database';
@@ -58,7 +59,7 @@ type NoteSection =
 const PAGE_SIZE = 12;
 
 export function NotesPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, hasPermission } = useAuth();
   const {
     boards,
     diplomaYears,
@@ -69,7 +70,7 @@ export function NotesPage() {
     getSemestersForYear,
     getSubjectsForContext,
   } = useReferenceData();
-  const isAdmin = profile?.role === 'admin';
+  const isAdmin = hasPermission('admin.content.moderate');
 
   // Server-side filter state
   const [section, setSection] = useState<NoteSection>('all');
@@ -440,14 +441,18 @@ export function NotesPage() {
       let fileUrl = editingNote?.file_url || '';
       let fileName = editingNote?.file_name || '';
       let fileSize = editingNote?.file_size || null;
+      let uploadedStorageFileId: string | null = editingNote?.storage_file_id ?? null;
+      let uploadedObjectKey: string | null = editingNote?.file_object_key ?? null;
 
       if (selectedFile) {
-        setUploadProgress('Uploading file to Supabase Storage...');
-        const uploaded = await uploadFileToBucket('notes', user.id, selectedFile);
+        setUploadProgress('Uploading file to Backblaze...');
+        const uploaded = await uploadEducationalFile('notes', selectedFile);
         filePath = uploaded.path;
-        fileUrl = uploaded.url;
+        fileUrl = '';
         fileName = selectedFile.name;
         fileSize = selectedFile.size;
+        uploadedStorageFileId = uploaded.storage_file_id;
+        uploadedObjectKey = uploaded.object_key;
       }
 
       setUploadProgress('Saving note metadata...');
@@ -466,6 +471,9 @@ export function NotesPage() {
         file_url: fileUrl,
         file_name: fileName,
         file_size: fileSize,
+        file_provider: selectedFile ? 'backblaze' : editingNote?.file_provider ?? 'supabase',
+        file_object_key: selectedFile ? uploadedObjectKey : editingNote?.file_object_key ?? null,
+        storage_file_id: selectedFile ? uploadedStorageFileId : editingNote?.storage_file_id ?? null,
       };
 
       if (editingNote) {
@@ -499,6 +507,12 @@ export function NotesPage() {
     setError(null);
     setSuccess(null);
     try {
+      if (note.file_provider === 'backblaze') {
+        await deleteEducationalFile('note', note.id);
+        setSuccess('Note removed.');
+        await loadNotes();
+        return;
+      }
       const { error: delErr } = await supabase.from('notes').delete().eq('id', note.id);
       if (delErr) throw delErr;
       if (note.file_path) {
@@ -512,10 +526,16 @@ export function NotesPage() {
   };
 
   const handleDownloadNote = async (note: Note) => {
-    if (!supabase || !note.file_url) return;
+    if (!supabase) return;
     setError(null);
     try {
-      await verifyAndOpenDownload(note.file_url, note.file_name || undefined);
+      if (note.file_provider === 'backblaze') {
+        const download = await getEducationalFileDownloadUrl('note', note.id);
+        await verifyAndOpenDownload(download.url, download.file_name || note.file_name || undefined);
+      } else {
+        if (!note.file_url) throw new Error('Legacy file URL is unavailable.');
+        await verifyAndOpenDownload(note.file_url, note.file_name || undefined);
+      }
       const { error: rpcErr } = await supabase.rpc('increment_note_downloads', {
         p_note_id: note.id,
       });
@@ -973,7 +993,7 @@ export function NotesPage() {
                             </button>
                           </>
                         )}
-                        {isSafeHttpUrl(note.file_url) && (
+                        {(note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
                             size="sm"

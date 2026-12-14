@@ -9,6 +9,8 @@ import { supabase } from '@/src/lib/supabase';
 import { formatShortDate } from '@/src/lib/utils';
 import { studyPlanSchema } from '@/src/lib/validators';
 import type { Profile, Quiz, QuizAttempt, QuizQuestion, StudyPlan } from '@/src/types/database';
+
+type PublicQuizQuestion = Omit<QuizQuestion, 'correct_option_index'>;
 import { EmptyState, FormFieldError, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
@@ -27,7 +29,7 @@ import { NativeSelect } from '@/src/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 
 export function PracticePage() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, hasPermission } = useAuth();
   const { subjects } = useReferenceData();
   const [tab, setTab] = useState<'quizzes' | 'study-planner' | 'leaderboards'>('quizzes');
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,7 @@ export function PracticePage() {
 
   // Active quiz runner state
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
-  const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>([]);
+  const [activeQuestions, setActiveQuestions] = useState<PublicQuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
@@ -60,7 +62,8 @@ export function PracticePage() {
   const [draftCorrect, setDraftCorrect] = useState(0);
 
   const canCreateQuiz =
-    profile?.role === 'mentor' || profile?.role === 'topper' || profile?.role === 'admin';
+    hasPermission('admin.content.moderate') ||
+    (profile?.is_verified === true && (profile.role === 'mentor' || profile.role === 'topper'));
 
   const loadPractice = useCallback(async () => {
     if (!supabase || !user?.id) {
@@ -88,7 +91,7 @@ export function PracticePage() {
           .order('target_date', { ascending: true }),
         supabase
           .from('profiles')
-          .select('*, colleges(*), branches(*)')
+          .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches!profiles_branch_id_fkey(*)')
           .order('points', { ascending: false })
           .limit(25),
       ]);
@@ -101,7 +104,7 @@ export function PracticePage() {
       setQuizzes((quizRes.data as Quiz[]) ?? []);
       setAttempts((attRes.data as QuizAttempt[]) ?? []);
       setStudyPlans((planRes.data as StudyPlan[]) ?? []);
-      setLeaderboard((lbRes.data as Profile[]) ?? []);
+      setLeaderboard((lbRes.data as unknown as Profile[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load practice tools');
     } finally {
@@ -163,7 +166,7 @@ export function PracticePage() {
     setError(null);
     const { data, error: qErr } = await supabase
       .from('quiz_questions')
-      .select('*')
+      .select('id, quiz_id, question_text, options, marks, order_index, created_at')
       .eq('quiz_id', quiz.id)
       .order('order_index', { ascending: true });
     if (qErr) {
@@ -171,7 +174,7 @@ export function PracticePage() {
       return;
     }
     setActiveQuiz(quiz);
-    setActiveQuestions((data as QuizQuestion[]) ?? []);
+    setActiveQuestions((data as PublicQuizQuestion[]) ?? []);
     setAnswers({});
   };
 
@@ -179,32 +182,15 @@ export function PracticePage() {
     if (!supabase || !user?.id || !activeQuiz) return;
     setSubmittingQuiz(true);
     try {
-      let score = 0;
-      let totalMarks = 0;
-      for (const q of activeQuestions) {
-        totalMarks += q.marks;
-        if (answers[q.id] === q.correct_option_index) {
-          score += q.marks;
-        }
-      }
-
       const { error: insertErr } = await supabase.from('quiz_attempts').insert({
         quiz_id: activeQuiz.id,
         user_id: user.id,
         answers,
-        score,
-        total_marks: totalMarks,
       });
       if (insertErr) throw insertErr;
 
-      // Award points to user profile
-      if (score > 0 && profile) {
-        await supabase
-          .from('profiles')
-          .update({ points: (profile.points || 0) + score })
-          .eq('id', user.id);
-        await refreshProfile();
-      }
+      // The database grades the attempt and awards points atomically.
+      await refreshProfile();
 
       setActiveQuiz(null);
       setActiveQuestions([]);
@@ -632,36 +618,65 @@ export function PracticePage() {
                 <CardDescription>Ranked by verified points and quiz performance</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
+                <ol className="divide-y divide-neutral-100 xl:hidden">
+                  {leaderboard.map((row, idx) => (
+                    <li key={row.id} className="flex items-start justify-between gap-3 px-4 py-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-sm font-medium text-neutral-950">
+                          {row.name}
+                        </p>
+                        <p className="mt-1 break-all text-xs text-neutral-500">@{row.username}</p>
+                        <p className="mt-1 break-words text-xs text-neutral-600">
+                          {[row.colleges?.short_name || row.colleges?.name, row.branches?.code]
+                            .filter(Boolean)
+                            .join(' · ') || '—'}
+                        </p>
+                        <span className="mt-2 inline-flex max-w-full break-words rounded-md bg-neutral-100 px-2 py-1 text-[11px] font-medium capitalize text-neutral-700">
+                          {row.role}
+                        </span>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-[11px] text-neutral-500">
+                          Rank #{idx + 1}
+                        </p>
+                        <p className="mt-1 font-mono text-lg font-semibold text-neutral-950 tabular-nums">
+                          {row.points}
+                        </p>
+                        <p className="text-[11px] text-neutral-500">points</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <div className="hidden xl:block">
+                  <table className="w-full border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-y border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-500">
-                        <th className="py-3 px-4 w-16">Rank</th>
-                        <th className="py-3 px-4">Student</th>
-                        <th className="py-3 px-4">College / Branch</th>
-                        <th className="py-3 px-4">Role</th>
-                        <th className="py-3 px-4 text-right">Points</th>
+                        <th className="w-16 px-4 py-3">Rank</th>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">College / Branch</th>
+                        <th className="px-4 py-3">Role</th>
+                        <th className="px-4 py-3 text-right">Points</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
                       {leaderboard.map((row, idx) => (
-                        <tr key={row.id} className="hover:bg-neutral-50/80 transition-colors">
-                          <td className="py-3 px-4 font-mono text-xs text-neutral-600 tabular-nums">
+                        <tr key={row.id} className="transition-colors hover:bg-neutral-50/80">
+                          <td className="px-4 py-3 font-mono text-xs text-neutral-600 tabular-nums">
                             {String(idx + 1).padStart(2, '0')}
                           </td>
-                          <td className="py-3 px-4 font-medium text-neutral-950">
+                          <td className="px-4 py-3 font-medium text-neutral-950">
                             {row.name}{' '}
                             <span className="text-xs font-normal text-neutral-500">
                               @{row.username}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-xs text-neutral-600">
+                          <td className="px-4 py-3 text-xs text-neutral-600">
                             {[row.colleges?.short_name || row.colleges?.name, row.branches?.code]
                               .filter(Boolean)
                               .join(' · ') || '—'}
                           </td>
-                          <td className="py-3 px-4 text-xs text-neutral-600">{row.role}</td>
-                          <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-neutral-950 tabular-nums">
+                          <td className="px-4 py-3 text-xs text-neutral-600">{row.role}</td>
+                          <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-neutral-950 tabular-nums">
                             {row.points}
                           </td>
                         </tr>

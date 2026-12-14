@@ -44,7 +44,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
 
 export function ProfilePage() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, hasPermission } = useAuth();
   const {
     boards,
     colleges,
@@ -74,7 +74,8 @@ export function ProfilePage() {
   const [avatarUploading, setAvatarUploading] = useState(false);
 
   const loadProfileData = useCallback(async () => {
-    if (!supabase || !user?.id) {
+    const client = supabase;
+    if (!client || !user?.id) {
       setLoading(false);
       return;
     }
@@ -82,23 +83,23 @@ export function ProfilePage() {
     setError(null);
     try {
       const [projRes, badgeRes, achRes, certRes, verRes] = await Promise.all([
-        supabase
+        client
           .from('projects')
           .select('*')
           .eq('owner_id', user.id)
           .order('created_at', { ascending: false }),
-        supabase.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
-        supabase
+        client.from('user_badges').select('*, badges(*)').eq('user_id', user.id),
+        client
           .from('achievements')
           .select('*')
           .eq('user_id', user.id)
           .order('achieved_on', { ascending: false }),
-        supabase
+        client
           .from('certificates')
           .select('*')
           .eq('user_id', user.id)
           .order('issued_on', { ascending: false }),
-        supabase
+        client
           .from('verification_requests')
           .select('*')
           .eq('user_id', user.id)
@@ -114,13 +115,25 @@ export function ProfilePage() {
       setProjects((projRes.data as Project[]) ?? []);
       setBadges((badgeRes.data as UserBadge[]) ?? []);
       setAchievements((achRes.data as Achievement[]) ?? []);
-      setCertificates((certRes.data as Certificate[]) ?? []);
+      const certificateRows = (certRes.data as Certificate[]) ?? [];
+      const signedCertificates = await Promise.all(
+        certificateRows.map(async (certificate) => {
+          const { data, error: signedUrlError } = await client.storage
+            .from('certificates')
+            .createSignedUrl(certificate.file_path, 60 * 60);
+          return {
+            ...certificate,
+            file_url: signedUrlError ? '' : data.signedUrl,
+          };
+        }),
+      );
+      setCertificates(signedCertificates);
       setVerifications((verRes.data as VerificationRequest[]) ?? []);
 
-      if (profile?.role === 'admin') {
-        const queueRes = await supabase
+      if (hasPermission('admin.users.view')) {
+        const queueRes = await client
           .from('verification_requests')
-          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, email, role)')
+          .select('*, profiles!verification_requests_user_id_fkey(id, name, username, role)')
           .eq('status', 'pending')
           .order('created_at', { ascending: true });
         if (!queueRes.error) {
@@ -132,7 +145,7 @@ export function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.role, user?.id]);
+  }, [hasPermission, user?.id]);
 
   useEffect(() => {
     void loadProfileData();
@@ -371,26 +384,16 @@ export function ProfilePage() {
     decision: 'approved' | 'rejected',
   ) => {
     if (!supabase || !user?.id) return;
+    const reason = window.prompt('Enter a reason for this verification decision:');
+    if (!reason?.trim()) return;
     setError(null);
     try {
-      const { error: reqErr } = await supabase
-        .from('verification_requests')
-        .update({
-          status: decision,
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq('id', req.id);
-      if (reqErr) throw reqErr;
-
-      if (decision === 'approved') {
-        const { error: profErr } = await supabase
-          .from('profiles')
-          .update({ role: req.requested_role, is_verified: true })
-          .eq('id', req.user_id);
-        if (profErr) throw profErr;
-      }
-
+      const { error: reviewError } = await supabase.rpc('admin_review_profile_verification', {
+        p_request_id: req.id,
+        p_decision: decision,
+        p_reason: reason.trim(),
+      });
+      if (reviewError) throw reviewError;
       await loadProfileData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update verification status');
@@ -412,7 +415,7 @@ export function ProfilePage() {
           <TabsTrigger value="portfolio">Portfolio</TabsTrigger>
           <TabsTrigger value="achievements">Achievements</TabsTrigger>
           <TabsTrigger value="verification">Verification</TabsTrigger>
-          {profile?.role === 'admin' && (
+          {hasPermission('admin.academics.manage') && (
             <TabsTrigger value="academics">Academic Data</TabsTrigger>
           )}
         </TabsList>
@@ -943,7 +946,7 @@ export function ProfilePage() {
           </div>
 
           {/* Admin Review Panel */}
-          {profile?.role === 'admin' && (
+          {hasPermission('admin.users.view') && (
             <Card>
               <CardHeader>
                 <CardTitle>Admin Verification Queue</CardTitle>
@@ -991,7 +994,7 @@ export function ProfilePage() {
           )}
         </TabsContent>
 
-        {profile?.role === 'admin' && (
+        {hasPermission('admin.academics.manage') && (
           <TabsContent value="academics" className="space-y-6">
             <AdminAcademicManager />
           </TabsContent>

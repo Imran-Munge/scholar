@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { ClerkProvider, HandleSSOCallback } from '@clerk/react';
 import { AuthProvider } from '@/src/contexts/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute } from '@/src/components/auth/ProtectedRoute';
 import { LoginPage } from '@/src/pages/auth/LoginPage';
@@ -20,13 +21,57 @@ import { OpportunitiesPage } from '@/src/pages/OpportunitiesPage';
 import { BuildPage } from '@/src/pages/BuildPage';
 import { PracticePage } from '@/src/pages/PracticePage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
+import { AdminDashboardPage } from '@/src/pages/admin/AdminDashboardPage';
+import { AboutPage } from '@/src/pages/AboutPage';
+import { ContactPage } from '@/src/pages/ContactPage';
+import { PrivacyPage } from '@/src/pages/PrivacyPage';
+import { PublicHomePage } from '@/src/pages/PublicHomePage';
+import { TermsPage } from '@/src/pages/TermsPage';
+import { Seo } from '@/src/components/seo/Seo';
+
+function SSOCallbackPage() {
+  const navigate = useNavigate();
+
+  return (
+    <>
+      <Seo
+        title="Signing in | Backbench"
+        description="Completing your Backbench sign-in."
+        path="/sso-callback"
+        noIndex
+      />
+      <HandleSSOCallback
+        navigateToApp={({ decorateUrl }) => {
+          const destination = decorateUrl('/home');
+          if (destination.startsWith('http')) {
+            window.location.href = destination;
+            return;
+          }
+          navigate(destination);
+        }}
+        navigateToSignIn={() => navigate('/login')}
+        navigateToSignUp={() => navigate('/signup')}
+      />
+    </>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Routes>
+      <ClerkProvider
+        publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY}
+      >
+        <AuthProvider>
+          <Routes>
+          <Route path="/" element={<PublicHomePage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+
           {/* Public authentication routes */}
+          <Route path="/sso-callback" element={<SSOCallbackPage />} />
           <Route
             path="/login"
             element={
@@ -177,11 +222,20 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Default route */}
           <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
-      </AuthProvider>
+        </AuthProvider>
+      </ClerkProvider>
     </BrowserRouter>
   );
 }

@@ -31,7 +31,7 @@ export function ResetPasswordPage() {
     setServerError(null);
     setSuccessMsg(null);
     try {
-      await updatePassword(values.password);
+      await updatePassword(values.code, values.password);
       setSuccessMsg('Password updated successfully. Redirecting to workspace...');
       setTimeout(() => navigate('/home'), 1200);
     } catch (err) {
@@ -42,11 +42,21 @@ export function ResetPasswordPage() {
   return (
     <AuthLayout
       title="Set a new password"
-      subtitle="Choose a strong password for your Scholaris account."
+      subtitle="Choose a strong password for your Backbench account."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {serverError && <NoticeBanner tone="error" message={serverError} />}
         {successMsg && <NoticeBanner tone="success" message={successMsg} />}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="code">Password recovery code</Label>
+          <Input
+            id="code"
+            autoComplete="one-time-code"
+            {...register('code')}
+          />
+          <FormFieldError message={errors.code?.message} />
+        </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="password">New Password</Label>

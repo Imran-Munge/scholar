@@ -96,7 +96,7 @@ export interface Profile {
   id: string;
   name: string;
   username: string;
-  email: string;
+  email?: string;
   role: UserRole;
   board_id: string | null;
   college_id: string | null;
@@ -153,6 +153,9 @@ export interface Note {
   file_url: string;
   file_name: string;
   file_size: number | null;
+  file_provider?: 'supabase' | 'backblaze';
+  file_object_key?: string | null;
+  storage_file_id?: string | null;
   is_verified: boolean;
   is_topper_recommended: boolean;
   useful_count: number;
@@ -218,6 +221,9 @@ export interface QuestionPaper {
   file_path: string;
   file_url: string;
   file_name: string;
+  file_provider?: 'supabase' | 'backblaze';
+  file_object_key?: string | null;
+  storage_file_id?: string | null;
   uploaded_by: string;
   is_verified: boolean;
   downloads_count: number;
@@ -242,6 +248,9 @@ export interface UnitPaper {
   file_path: string;
   file_url: string;
   file_name: string;
+  file_provider?: 'supabase' | 'backblaze';
+  file_object_key?: string | null;
+  storage_file_id?: string | null;
   uploaded_by: string;
   downloads_count: number;
   created_at: string;
