@@ -79,7 +79,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [platformAccess, setPlatformAccess] = useState<PlatformAccess>(EMPTY_PLATFORM_ACCESS);
   const [accountStatus, setAccountStatus] = useState<AuthContextValue['accountStatus']>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [ownerBootstrapError, setOwnerBootstrapError] = useState<string | null>(null);
   const supabaseClient = useMemo(() => supabase, []);
@@ -92,7 +92,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const pendingSignupPayload = useRef<Partial<Omit<SignupPayload, 'email' | 'password'>> | null>(null);
 
   const clerkUser = clerkUserResource?.user;
-  const clerkLoaded = clerkSession?.isLoaded ?? clerkUserResource?.isLoaded;
+  const clerkLoaded = clerkSession?.isLoaded === true || clerkUserResource?.isLoaded === true;
   sessionRef.current = clerkSession?.session ?? null;
   const isConfigured = Boolean(supabase && !!supabaseClient);
 
