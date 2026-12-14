@@ -19,7 +19,7 @@ export function FounderPortrait() {
         <img
           src="/imran-munge.jpg"
           alt={alt}
-          className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-300 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
           onLoad={() => setImageLoaded(true)}
           onError={() => setImageUnavailable(true)}
         />
