@@ -84,8 +84,8 @@ function isTransientNetworkError(error: unknown): boolean {
   );
 }
 
-async function retryTransientSupabaseRequest<T extends { error: { message?: string; status?: number } | null }>(
-  operation: () => Promise<T>,
+async function retryTransientSupabaseRequest<T extends { error: { message?: string; status?: number; code?: string } | null }>(
+  operation: () => PromiseLike<T>,
 ): Promise<T> {
   let lastResult: T | null = null;
   let lastThrownError: unknown = null;
