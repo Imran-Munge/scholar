@@ -71,6 +71,48 @@ function throwClerkError(error: any, fallback: string): void {
   if (error) throw new Error(error.message || fallback);
 }
 
+function isTransientNetworkError(error: unknown): boolean {
+  const candidate = error as { message?: unknown; status?: unknown } | null;
+  const message = String(candidate?.message ?? error ?? '').toLowerCase();
+  const status = Number(candidate?.status ?? 0);
+
+  return (
+    /load failed|failed to fetch|networkerror|network request failed|fetch failed|timed out|timeout/.test(message) ||
+    status === 408 ||
+    status === 429 ||
+    status >= 500
+  );
+}
+
+async function retryTransientSupabaseRequest<T extends { error: { message?: string; status?: number; code?: string } | null }>(
+  operation: () => PromiseLike<T>,
+): Promise<T> {
+  let lastResult: T | null = null;
+  let lastThrownError: unknown = null;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const result = await operation();
+      lastResult = result;
+      if (!result.error || !isTransientNetworkError(result.error) || attempt === 2) {
+        return result;
+      }
+    } catch (error) {
+      if (!isTransientNetworkError(error) || attempt === 2) {
+        throw error;
+      }
+      lastThrownError = error;
+    }
+
+    await new Promise((resolve) => window.setTimeout(resolve, 350 * (attempt + 1)));
+  }
+
+  if (lastResult) return lastResult;
+  throw lastThrownError instanceof Error
+    ? lastThrownError
+    : new Error('The network request could not be completed. Check your connection and try again.');
+}
+
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -89,35 +131,51 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const signUpResource: any = useSignUp();
   const sessionRef = useRef<any>(null);
   const accountStatusRef = useRef<AuthContextValue['accountStatus']>(null);
+  const accountStatusRequestRef = useRef<Promise<NonNullable<AuthContextValue['accountStatus']>> | null>(null);
   const pendingSignupPayload = useRef<Partial<Omit<SignupPayload, 'email' | 'password'>> | null>(null);
 
   const clerkUser = clerkUserResource?.user;
-  const clerkLoaded = clerkSession?.isLoaded === true || clerkUserResource?.isLoaded === true;
+  const clerkLoaded = clerkSession?.isLoaded === true && clerkUserResource?.isLoaded === true;
   sessionRef.current = clerkSession?.session ?? null;
   const isConfigured = Boolean(supabase && !!supabaseClient);
 
   const refreshAccountStatus = useCallback(async () => {
     if (!supabaseClient) throw new Error('Supabase is not configured.');
-    const { data, error } = await supabaseClient.rpc('my_account_status');
-    if (error) {
-      if (error.code === 'PGRST202' || error.message?.includes('404') || error.message?.toLowerCase().includes('not found')) {
-        throw new Error(
-          'Database setup is incomplete: the Supabase identity migrations have not been applied. Run migrations 011, 012, and 013 in the configured Supabase project.',
-        );
+    if (accountStatusRequestRef.current) return accountStatusRequestRef.current;
+
+    const request = (async () => {
+      const { data, error } = await retryTransientSupabaseRequest(() =>
+        supabaseClient.rpc('my_account_status'),
+      );
+      if (error) {
+        if (error.code === 'PGRST202' || error.message?.includes('404') || error.message?.toLowerCase().includes('not found')) {
+          throw new Error(
+            'Database setup is incomplete: the Supabase identity migrations have not been applied. Run migrations 011, 012, and 013 in the configured Supabase project.',
+          );
+        }
+        throw new Error(`Unable to verify account status: ${error.message}`);
       }
-      throw new Error(`Unable to verify account status: ${error.message}`);
+      const status = data as AuthContextValue['accountStatus'];
+      if (!status || typeof status !== 'object' || typeof status.suspended !== 'boolean') {
+        throw new Error('Account status response is invalid.');
+      }
+      accountStatusRef.current = status;
+      setAccountStatus(status);
+      if (status.suspended) {
+        setProfile(null);
+        setPlatformAccess(EMPTY_PLATFORM_ACCESS);
+      }
+      return status;
+    })();
+
+    accountStatusRequestRef.current = request;
+    try {
+      return await request;
+    } finally {
+      if (accountStatusRequestRef.current === request) {
+        accountStatusRequestRef.current = null;
+      }
     }
-    const status = data as AuthContextValue['accountStatus'];
-    if (!status || typeof status !== 'object' || typeof status.suspended !== 'boolean') {
-      throw new Error('Account status response is invalid.');
-    }
-    accountStatusRef.current = status;
-    setAccountStatus(status);
-    if (status.suspended) {
-      setProfile(null);
-      setPlatformAccess(EMPTY_PLATFORM_ACCESS);
-    }
-    return status;
   }, [supabaseClient]);
 
   useEffect(() => {
@@ -130,11 +188,13 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchProfile = useCallback(async (profileId: string): Promise<Profile> => {
     if (!supabaseClient) throw new Error('Supabase is not configured.');
-    const { data, error } = await supabaseClient
-      .from('profiles')
-      .select('id, name, username, role, board_id, college_id, course_id, branch_id, year_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, boards(*), colleges(*), branches!profiles_branch_id_fkey(*), diploma_years(*), semesters(*)')
-      .eq('id', profileId)
-      .maybeSingle();
+    const { data, error } = await retryTransientSupabaseRequest(() =>
+      supabaseClient
+        .from('profiles')
+        .select('id, name, username, role, board_id, college_id, course_id, branch_id, year_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, boards(*), colleges(*), branches!profiles_branch_id_fkey(*), diploma_years(*), semesters(*)')
+        .eq('id', profileId)
+        .maybeSingle(),
+    );
     if (error) throw new Error(`Unable to load account profile: ${error.message}`);
     if (!data) throw new Error('The authenticated identity has no linked account profile.');
     return data as unknown as Profile;
@@ -162,15 +222,17 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     const email = getEmail(clerkUserValue);
     const name = payload?.name || clerkUserValue.fullName || clerkUserValue.firstName || 'Student';
     const username = payload?.username || email.split('@')[0] || clerkUserId;
-    const { data: profileId, error } = await supabaseClient.rpc('ensure_clerk_profile', {
-      p_name: name,
-      p_username: username,
-      p_board_id: asUuidOrNull(payload?.board_id),
-      p_college_id: asUuidOrNull(payload?.college_id),
-      p_course_id: asUuidOrNull(payload?.course_id),
-      p_year_id: asUuidOrNull(payload?.year_id),
-      p_semester_id: asUuidOrNull(payload?.semester_id),
-    });
+    const { data: profileId, error } = await retryTransientSupabaseRequest(() =>
+      supabaseClient.rpc('ensure_clerk_profile', {
+        p_name: name,
+        p_username: username,
+        p_board_id: asUuidOrNull(payload?.board_id),
+        p_college_id: asUuidOrNull(payload?.college_id),
+        p_course_id: asUuidOrNull(payload?.course_id),
+        p_year_id: asUuidOrNull(payload?.year_id),
+        p_semester_id: asUuidOrNull(payload?.semester_id),
+      }),
+    );
     if (error) throw new Error(`Unable to provision account profile: ${error.message}`);
     if (typeof profileId !== 'string') {
       throw new Error('Profile provisioning did not return a database identity.');
@@ -190,7 +252,9 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const nextProfile = await fetchProfile(profileId);
-    const { data: accessData, error: accessError } = await supabaseClient.rpc('my_platform_access');
+    const { data: accessData, error: accessError } = await retryTransientSupabaseRequest(() =>
+      supabaseClient.rpc('my_platform_access'),
+    );
     if (accessError) throw new Error(`Unable to load account permissions: ${accessError.message}`);
     const access = accessData as PlatformAccess | null;
     if (
@@ -238,12 +302,15 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } catch (error) {
-        if (active) {
-          setProfileError(error instanceof Error ? error.message : 'Unable to verify account status.');
-        }
+        // A background status refresh must never log out or blank an otherwise
+        // working session. Initial account provisioning reports actionable errors.
+        if (active) console.warn('Background account-status refresh failed:', error);
       }
     };
-    void checkAccountStatus();
+
+    // Initial status verification is already part of ensureProfile(). Waiting
+    // until the next interval avoids racing two identical RPCs during OAuth
+    // callback initialization on slower mobile browsers.
     const intervalId = window.setInterval(() => void checkAccountStatus(), 30_000);
     return () => {
       active = false;
