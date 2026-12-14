@@ -1,9 +1,12 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, House } from 'lucide-react';
 import { PublicSiteLayout } from '@/src/components/layout/PublicSiteLayout';
 import { Seo } from '@/src/components/seo/Seo';
 import { buildBackbenchStructuredData } from '@/src/lib/seo';
 
 export function AboutPage() {
+  const navigate = useNavigate();
+
   return (
     <>
       <Seo
@@ -14,6 +17,30 @@ export function AboutPage() {
       />
       <PublicSiteLayout>
         <article className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-20 lg:px-8">
+          <nav aria-label="Page navigation" className="mb-8 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const historyIndex = window.history.state?.idx;
+                if (typeof historyIndex === 'number' && historyIndex > 0) {
+                  navigate(-1);
+                } else {
+                  navigate('/');
+                }
+              }}
+              className="tactile-button tactile-button--raised inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
+            >
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+              Back
+            </button>
+            <Link
+              to="/"
+              className="tactile-button tactile-button--raised inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
+            >
+              <House aria-hidden="true" className="h-4 w-4" />
+              Home
+            </Link>
+          </nav>
           <section className="grid items-center gap-10 lg:grid-cols-[1fr_0.8fr] lg:gap-20">
             <div className="max-w-2xl">
               <h1 className="text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-neutral-950 sm:text-5xl">
@@ -51,7 +78,7 @@ export function AboutPage() {
               <img
                 src="/imran-munge.jpg"
                 alt="Imran Arif Munge, founder, creator, and developer of Backbench"
-                className="aspect-[4/5] w-full rounded-2xl bg-neutral-100 object-cover object-center"
+                className="aspect-[2/3] w-full rounded-2xl bg-neutral-100 object-cover object-top"
                 fetchPriority="high"
               />
               <figcaption className="mt-3 text-sm text-neutral-600">
