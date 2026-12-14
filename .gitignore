@@ -7,3 +7,4 @@ coverage/
 .env*
 !.env.example
 .env.b2
+.wrangler/
