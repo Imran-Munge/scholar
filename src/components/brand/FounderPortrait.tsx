@@ -16,9 +16,8 @@ export function FounderPortrait() {
         </div>
       )}
       {!imageUnavailable && (
-        // Add Imran's approved photograph at this path; the portrait frame needs no layout changes.
         <img
-          src="/images/founder/imran-arif-munge.webp"
+          src="/imran-munge.jpg"
           alt={alt}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
           onLoad={() => setImageLoaded(true)}
