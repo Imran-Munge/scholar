@@ -42,7 +42,7 @@ export function ResetPasswordPage() {
   return (
     <AuthLayout
       title="Set a new password"
-      subtitle="Choose a strong password for your Scholaris account."
+      subtitle="Choose a strong password for your Backbench account."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {serverError && <NoticeBanner tone="error" message={serverError} />}

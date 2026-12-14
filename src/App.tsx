@@ -22,23 +22,37 @@ import { BuildPage } from '@/src/pages/BuildPage';
 import { PracticePage } from '@/src/pages/PracticePage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
 import { AdminDashboardPage } from '@/src/pages/admin/AdminDashboardPage';
+import { AboutPage } from '@/src/pages/AboutPage';
+import { ContactPage } from '@/src/pages/ContactPage';
+import { PrivacyPage } from '@/src/pages/PrivacyPage';
+import { PublicHomePage } from '@/src/pages/PublicHomePage';
+import { TermsPage } from '@/src/pages/TermsPage';
+import { Seo } from '@/src/components/seo/Seo';
 
 function SSOCallbackPage() {
   const navigate = useNavigate();
 
   return (
-    <HandleSSOCallback
-      navigateToApp={({ decorateUrl }) => {
-        const destination = decorateUrl('/home');
-        if (destination.startsWith('http')) {
-          window.location.href = destination;
-          return;
-        }
-        navigate(destination);
-      }}
-      navigateToSignIn={() => navigate('/login')}
-      navigateToSignUp={() => navigate('/signup')}
-    />
+    <>
+      <Seo
+        title="Signing in | Backbench"
+        description="Completing your Backbench sign-in."
+        path="/sso-callback"
+        noIndex
+      />
+      <HandleSSOCallback
+        navigateToApp={({ decorateUrl }) => {
+          const destination = decorateUrl('/home');
+          if (destination.startsWith('http')) {
+            window.location.href = destination;
+            return;
+          }
+          navigate(destination);
+        }}
+        navigateToSignIn={() => navigate('/login')}
+        navigateToSignUp={() => navigate('/signup')}
+      />
+    </>
   );
 }
 
@@ -50,6 +64,12 @@ export default function App() {
       >
         <AuthProvider>
           <Routes>
+          <Route path="/" element={<PublicHomePage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+
           {/* Public authentication routes */}
           <Route path="/sso-callback" element={<SSOCallbackPage />} />
           <Route

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
@@ -18,6 +18,7 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { cn, getInitials } from '@/src/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { Button } from '@/src/components/ui/button';
+import { SiteFooter } from '@/src/components/layout/SiteFooter';
 
 const NAV_ITEMS = [
   { label: 'Home', to: '/home', icon: Home },
@@ -36,6 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const navItems =
     hasPermission('admin.dashboard.view')
       || hasPermission('ambassador.dashboard.view')
@@ -45,6 +47,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const currentSection =
     navItems.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Workspace';
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+
+    document.getElementById('app-navigation-drawer')?.querySelector<HTMLElement>('a')?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      menuTriggerRef.current?.focus();
+    };
+  }, [mobileOpen]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -75,9 +92,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NavLink
             to="/home"
             onClick={() => setMobileOpen(false)}
-            className="text-lg font-semibold tracking-tight text-neutral-950 whitespace-nowrap shrink-0"
+            aria-label="Backbench home"
+            className="flex items-center gap-2 whitespace-nowrap shrink-0"
           >
-            Scholaris
+            <img src="/android-chrome-192x192.png" alt="" className="h-10 w-10 rounded-md object-cover" />
+            <span className="flex flex-col">
+              <span className="text-lg font-semibold tracking-tight text-neutral-950">Backbench</span>
+              <span className="text-[10px] leading-3 text-neutral-500">From Backbench to Big Things.</span>
+            </span>
           </NavLink>
           <button
             type="button"
@@ -99,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all whitespace-nowrap shrink-0',
+                    'app-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap',
                     isActive
                       ? 'bg-neutral-900 text-white shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
                       : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950',
@@ -149,7 +171,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-neutral-950 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-neutral-200 bg-white sticky top-0 h-screen">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white lg:block">
         {SidebarContent}
       </aside>
 
@@ -161,7 +183,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 max-w-[82vw] h-full border-r border-neutral-200 bg-white shadow-xl">
+          <aside
+            id="app-navigation-drawer"
+            className="relative z-10 h-dvh w-64 max-w-[82vw] overflow-y-auto border-r border-neutral-200 bg-white shadow-xl"
+          >
             {SidebarContent}
           </aside>
         </div>
@@ -173,24 +198,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="app-shell-header sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              ref={menuTriggerRef}
               type="button"
               onClick={() => setMobileOpen(true)}
+              aria-expanded={mobileOpen}
+              aria-controls="app-navigation-drawer"
               className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-[0_2px_0_rgba(23,23,23,0.12)] hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
               aria-label="Open navigation menu"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="lg:hidden font-semibold text-neutral-950 whitespace-nowrap">
-                Scholaris
-              </span>
-              <span className="lg:hidden text-neutral-300">/</span>
-              <span className="font-medium text-neutral-900 truncate">{currentSection}</span>
+            <div className="flex min-w-0 flex-1 items-center text-sm">
+              <span className="truncate font-medium text-neutral-900">{currentSection}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden sm:inline text-xs text-neutral-500 whitespace-nowrap">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <span className="hidden max-w-56 truncate text-xs text-neutral-600 sm:inline">
               {profile?.colleges?.short_name || profile?.colleges?.name || 'Academic Network'}
               {profile?.semesters?.label ? ` · ${profile.semesters.label}` : ''}
             </span>
@@ -198,9 +222,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               variant="outline"
               size="sm"
               onClick={() => navigate('/profile')}
-              className="whitespace-nowrap shrink-0"
+              aria-label="Open profile"
+              className="min-h-11 px-3"
             >
-              Portfolio
+              <User className="h-4 w-4 sm:hidden" />
+              <span className="hidden sm:inline">Profile</span>
             </Button>
           </div>
         </header>
@@ -208,6 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="app-shell-main flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
           {children}
         </main>
+        <SiteFooter />
       </div>
     </div>
   );

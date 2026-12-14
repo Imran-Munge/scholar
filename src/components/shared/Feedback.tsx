@@ -12,12 +12,14 @@ export function PageHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-5 border-b border-neutral-200">
+    <div className="flex flex-col gap-4 border-b border-neutral-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">{title}</h1>
-        {description && <p className="text-sm text-neutral-500 max-w-2xl">{description}</p>}
+        <h1 className="text-[clamp(1.375rem,4vw,1.875rem)] font-semibold tracking-tight text-neutral-950">
+          {title}
+        </h1>
+        {description && <p className="max-w-2xl text-sm leading-6 text-neutral-600 sm:text-base">{description}</p>}
       </div>
-      {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
+      {action && <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">{action}</div>}
     </div>
   );
 }

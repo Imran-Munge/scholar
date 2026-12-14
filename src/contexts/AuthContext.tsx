@@ -99,7 +99,14 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshAccountStatus = useCallback(async () => {
     if (!supabaseClient) throw new Error('Supabase is not configured.');
     const { data, error } = await supabaseClient.rpc('my_account_status');
-    if (error) throw new Error(`Unable to verify account status: ${error.message}`);
+    if (error) {
+      if (error.code === 'PGRST202' || error.message?.includes('404') || error.message?.toLowerCase().includes('not found')) {
+        throw new Error(
+          'Database setup is incomplete: the Supabase identity migrations have not been applied. Run migrations 011, 012, and 013 in the configured Supabase project.',
+        );
+      }
+      throw new Error(`Unable to verify account status: ${error.message}`);
+    }
     const status = data as AuthContextValue['accountStatus'];
     if (!status || typeof status !== 'object' || typeof status.suspended !== 'boolean') {
       throw new Error('Account status response is invalid.');
@@ -391,16 +398,21 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = async (): Promise<{ externalUrl?: string }> => {
     const signIn = signInResource?.signIn;
-    if (typeof signIn?.sso !== 'function') {
-      throw new Error('Google sign-in is not ready yet. Please try again.');
+    if (!signIn || typeof signIn.sso !== 'function') {
+      if (signInResource?.fetchStatus === 'fetching') {
+        throw new Error('Google sign-in is still loading. Please try again.');
+      }
+      throw new Error('Google sign-in is unavailable. Check that Google OAuth is enabled in Clerk.');
     }
+
+    const origin = window.location.origin;
     const { error } = await signIn.sso({
       strategy: 'oauth_google',
-      redirectUrl: `${window.location.origin}/home`,
-      redirectCallbackUrl: `${window.location.origin}/sso-callback`,
+      redirectUrl: `${origin}/home`,
+      redirectCallbackUrl: `${origin}/sso-callback`,
     });
     if (error) {
-      throw new Error(error.message || 'Unable to start Google sign-in');
+      throw new Error(error.message || error.longMessage || 'Unable to start Google sign-in');
     }
     return {};
   };

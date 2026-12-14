@@ -25,7 +25,7 @@ export function LearnSubnav() {
           end={item.end}
           className={({ isActive }) =>
             cn(
-              'inline-flex min-h-11 items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight transition-colors sm:px-3 sm:whitespace-normal',
+              'app-nav-link inline-flex items-center justify-center rounded-lg px-2.5 py-2 text-center text-xs font-medium leading-tight sm:px-3 sm:whitespace-normal',
               isActive
                 ? 'bg-white text-neutral-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                 : 'text-neutral-600 hover:text-neutral-950',

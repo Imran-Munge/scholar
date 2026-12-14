@@ -194,7 +194,7 @@ export function LoginPage() {
           </Button>
 
           <p className="text-center text-xs text-neutral-500 pt-2">
-            New to Scholaris?{' '}
+            New to Backbench?{' '}
             <Link to="/signup" className="font-medium text-neutral-950 hover:underline">
               Create an account
             </Link>

@@ -1,2 +1,14 @@
 [functions.bootstrap-super-admin]
 verify_jwt = false
+
+[functions.b2-create-upload-url]
+verify_jwt = true
+
+[functions.b2-verify-upload]
+verify_jwt = true
+
+[functions.b2-create-download-url]
+verify_jwt = true
+
+[functions.b2-delete-file]
+verify_jwt = true

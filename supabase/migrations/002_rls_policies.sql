@@ -1,5 +1,5 @@
 -- 002_rls_policies.sql
--- Row Level Security policies for Scholaris
+-- Row Level Security policies for Backbench
 
 -- Security helper functions (avoids RLS recursion on profiles)
 create or replace function public.current_user_role()
@@ -86,6 +86,27 @@ alter table public.announcements enable row level security;
 alter table public.notifications enable row level security;
 alter table public.reports enable row level security;
 alter table public.blocks enable row level security;
+
+-- Retry-safe migration repair: remove policies from public tables before recreating
+-- the definitions below. Later migrations deliberately replace relevant policies.
+do $migration$
+declare
+  v_policy record;
+begin
+  for v_policy in
+    select schemaname, tablename, policyname
+    from pg_catalog.pg_policies
+    where schemaname = 'public'
+  loop
+    execute format(
+      'drop policy if exists %I on %I.%I',
+      v_policy.policyname,
+      v_policy.schemaname,
+      v_policy.tablename
+    );
+  end loop;
+end;
+$migration$;
 
 -- Reference tables (colleges, branches, semesters, subjects, badges): public read, admin write
 create policy "Reference colleges readable by all" on public.colleges for select using (true);

@@ -1,16 +1,20 @@
 {
-  "name": "react-example",
+  "name": "backbench",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
+    "prebuild": "node scripts/generate-seo.mjs",
     "build": "vite build",
+    "seo:generate": "node scripts/generate-seo.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "storage:migrate:b2": "tsx scripts/migrate_supabase_educational_files.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@clerk/react": "^6.20.1",
     "@google/genai": "^2.4.0",
     "@hookform/resolvers": "^7.0.10",
@@ -47,6 +51,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "supabase": "^3.6.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
