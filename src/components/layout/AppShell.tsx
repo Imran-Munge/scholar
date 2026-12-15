@@ -7,12 +7,11 @@ import {
   FolderGit2,
   Home,
   LogOut,
-  Menu,
+  MessageSquare,
   Shield,
   Target,
   User,
   Users,
-  X,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { cn, getInitials } from '@/src/lib/utils';
@@ -27,6 +26,7 @@ const NAV_ITEMS = [
   { label: 'Opportunities', to: '/opportunities', icon: Briefcase },
   { label: 'Build', to: '/build', icon: FolderGit2 },
   { label: 'Practice', to: '/practice', icon: Target },
+  { label: 'Reviews', to: '/reviews', icon: MessageSquare },
   { label: 'Profile', to: '/profile', icon: User },
 ];
 
@@ -34,9 +34,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { profile, user, signOut, platformRole, hasPermission, ownerBootstrapError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mobileNavItemsRef = useRef<HTMLDivElement | null>(null);
   const navItems =
     hasPermission('admin.dashboard.view')
       || hasPermission('ambassador.dashboard.view')
@@ -48,19 +47,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     navItems.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Workspace';
 
   useEffect(() => {
-    if (!mobileOpen) return;
+    const scrollActiveLinkIntoView = () => {
+      const nav = mobileNavItemsRef.current;
+      const activeLink = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!nav || !activeLink || nav.clientWidth === 0) return;
 
-    document.getElementById('app-navigation-drawer')?.querySelector<HTMLElement>('a')?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileOpen(false);
+      const navRect = nav.getBoundingClientRect();
+      const activeRect = activeLink.getBoundingClientRect();
+      nav.scrollTo({
+        left:
+          nav.scrollLeft +
+          activeRect.left -
+          navRect.left -
+          (nav.clientWidth - activeRect.width) / 2,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
     };
-    document.addEventListener('keydown', handleKeyDown);
 
+    scrollActiveLinkIntoView();
+    window.addEventListener('resize', scrollActiveLinkIntoView);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      menuTriggerRef.current?.focus();
+      window.removeEventListener('resize', scrollActiveLinkIntoView);
     };
-  }, [mobileOpen]);
+  }, [location.pathname, navItems.length]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -90,7 +99,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center justify-between px-5 border-b border-neutral-200">
           <NavLink
             to="/home"
-            onClick={() => setMobileOpen(false)}
             aria-label="Backbench home"
             className="flex items-center gap-2 whitespace-nowrap shrink-0"
           >
@@ -100,14 +108,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="text-[10px] leading-3 text-neutral-500">From Backbench to Big Things.</span>
             </span>
           </NavLink>
-          <button
-            type="button"
-            onClick={() => setMobileOpen(false)}
-            className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-            aria-label="Close navigation"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         <nav className="p-3 space-y-1" aria-label="Main Navigation">
@@ -117,12 +117,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <NavLink
                 key={item.to}
                 to={item.to}
-                onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
                   cn(
                     'app-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap',
                     isActive
-                      ? 'bg-neutral-900 text-white shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
+                      ? 'bg-neutral-950 text-white shadow-[0_2px_8px_rgba(0,0,0,0.16)]'
                       : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950',
                   )
                 }
@@ -138,7 +137,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="p-3 border-t border-neutral-200 space-y-3">
         <NavLink
           to="/profile"
-          onClick={() => setMobileOpen(false)}
           className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-2.5 transition-colors hover:bg-neutral-100"
         >
           <Avatar className="h-9 w-9">
@@ -170,50 +168,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-neutral-950 flex">
       {/* Desktop Sidebar */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white lg:block">
+      <aside className="app-shell-sidebar sticky top-0 h-dvh w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white">
         {SidebarContent}
       </aside>
-
-      {/* Mobile Drawer Overlay */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-neutral-950/35"
-            onClick={() => setMobileOpen(false)}
-            aria-hidden="true"
-          />
-          <aside
-            id="app-navigation-drawer"
-            className="relative z-10 h-dvh w-64 max-w-[82vw] overflow-y-auto border-r border-neutral-200 bg-white shadow-xl"
-          >
-            {SidebarContent}
-          </aside>
-        </div>
-      )}
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean Top Header Bar */}
         <header className="app-shell-header sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-expanded={mobileOpen}
-              aria-controls="app-navigation-drawer"
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-[0_2px_0_rgba(23,23,23,0.12)] hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-              aria-label="Open navigation menu"
+            <NavLink
+              to="/home"
+              aria-label="Backbench home"
+              className="app-shell-brand flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
-              <Menu className="h-4 w-4" />
-            </button>
+              <img src="/android-chrome-192x192.png" alt="" className="h-8 w-8 rounded-md object-cover" />
+              <span className="text-base font-semibold tracking-tight text-neutral-950">Backbench</span>
+            </NavLink>
             <div className="flex min-w-0 flex-1 items-center text-sm">
-              <span className="truncate font-medium text-neutral-900">{currentSection}</span>
+              <span className="hidden truncate border-l border-neutral-200 pl-3 font-medium text-neutral-700 sm:inline">
+                {currentSection}
+              </span>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <span className="hidden max-w-56 truncate text-xs text-neutral-600 sm:inline">
+            <span className="hidden max-w-56 truncate text-xs text-neutral-600 xl:inline">
               {profile?.colleges?.short_name || profile?.colleges?.name || 'Academic Network'}
               {profile?.semesters?.label ? ` · ${profile.semesters.label}` : ''}
             </span>
@@ -222,18 +202,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               size="sm"
               onClick={() => navigate('/profile')}
               aria-label="Open profile"
-              className="min-h-11 px-3"
+              className="app-shell-header-profile min-h-11 px-3"
             >
-              <User className="h-4 w-4 sm:hidden" />
-              <span className="hidden sm:inline">Profile</span>
+              <User className="h-4 w-4" />
+              <span>Profile</span>
             </Button>
           </div>
         </header>
 
-        <main className="app-shell-main flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
+        <main className="app-shell-main flex-1 min-w-0 px-4 pt-6 sm:px-6 lg:px-8 lg:pb-6 max-w-6xl w-full mx-auto">
           {children}
         </main>
       </div>
+
+      <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+        <div ref={mobileNavItemsRef} className="mobile-bottom-nav-items">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/home'}
+                className={({ isActive }) =>
+                  cn('mobile-bottom-nav-link', isActive && 'is-active')
+                }
+              >
+                <Icon aria-hidden="true" className="h-5 w-5" />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

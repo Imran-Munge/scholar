@@ -102,6 +102,19 @@ export const profileUpdateSchema = z.object({
   portfolio_url: z.string().trim().url('Enter a valid URL').optional().or(z.literal('')),
 });
 
+export const studentReviewSchema = z
+  .object({
+    rating: z.number().int().min(1, 'Choose a rating').max(5),
+    review_text: z.string().trim().min(10, 'Share at least 10 characters').max(1200),
+    identity_consent: z.boolean().refine((value) => value, 'Consent is required to publish profile details'),
+    show_email: z.boolean(),
+    public_email: z.string().trim().email('A valid account email is required').max(254).or(z.literal('')),
+  })
+  .refine((values) => !values.show_email || values.public_email.length > 0, {
+    message: 'A valid account email is required to show your email publicly',
+    path: ['public_email'],
+  });
+
 export const noteSchema = z.object({
   title: z.string().trim().min(3, 'Title must be at least 3 characters').max(140),
   description: z.string().trim().max(800).optional().or(z.literal('')),
@@ -254,14 +267,6 @@ export const teamSchema = z.object({
   project_id: z.string().optional().or(z.literal('')),
   max_members: z.coerce.number().int().min(2).max(20),
   roles_needed: z.string().trim().min(2, 'List roles separated by commas'),
-});
-
-export const studyPlanSchema = z.object({
-  title: z.string().trim().min(3).max(160),
-  subject_id: z.string().optional().or(z.literal('')),
-  target_date: z.string().min(1, 'Target date required'),
-  priority: z.enum(['low', 'medium', 'high']),
-  notes: z.string().trim().max(500).optional().or(z.literal('')),
 });
 
 export const achievementSchema = z.object({

@@ -14,7 +14,7 @@ import {
 import { useAuth } from '@/src/contexts/AuthContext';
 import { supabase } from '@/src/lib/supabase';
 import { formatDateTime, formatShortDate } from '@/src/lib/utils';
-import type { Announcement, Notification, Session, StudyPlan } from '@/src/types/database';
+import type { Announcement, Notification, Session } from '@/src/types/database';
 import { PageHeader, EmptyState, NoticeBanner } from '@/src/components/shared/Feedback';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
@@ -35,7 +35,6 @@ export function HomePage() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [upcomingSessions, setUpcomingSessions] = useState<Session[]>([]);
-  const [studyTasks, setStudyTasks] = useState<StudyPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +53,7 @@ export function HomePage() {
     setLoading(true);
     setError(null);
     try {
-      const [annRes, notifRes, sessRes, planRes] = await Promise.all([
+      const [annRes, notifRes, sessRes] = await Promise.all([
         supabase
           .from('announcements')
           .select('*')
@@ -73,24 +72,15 @@ export function HomePage() {
           .in('status', ['upcoming', 'live'])
           .order('scheduled_at', { ascending: true })
           .limit(4),
-        supabase
-          .from('study_plans')
-          .select('*, subjects(*)')
-          .eq('user_id', user.id)
-          .neq('status', 'completed')
-          .order('target_date', { ascending: true })
-          .limit(5),
       ]);
 
       if (annRes.error) throw annRes.error;
       if (notifRes.error) throw notifRes.error;
       if (sessRes.error) throw sessRes.error;
-      if (planRes.error) throw planRes.error;
 
       setAnnouncements((annRes.data as Announcement[]) ?? []);
       setNotifications((notifRes.data as Notification[]) ?? []);
       setUpcomingSessions((sessRes.data as Session[]) ?? []);
-      setStudyTasks((planRes.data as StudyPlan[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load workspace');
     } finally {
@@ -177,7 +167,7 @@ export function HomePage() {
     },
     {
       title: 'Practice',
-      desc: 'Take timed quizzes, organize study plans, and check rankings.',
+      desc: 'Take timed quizzes and compare your results with peers.',
       to: '/practice',
       icon: Target,
     },
@@ -362,42 +352,8 @@ export function HomePage() {
           </Card>
         </div>
 
-        {/* Right Column: Study Planner Tasks + Notifications */}
+        {/* Notifications */}
         <div className="space-y-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-              <div>
-                <CardTitle>Study Tasks</CardTitle>
-                <CardDescription>Pending targets in your planner</CardDescription>
-              </div>
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/practice">Planner</Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <p className="text-sm text-neutral-500">Loading tasks...</p>
-              ) : studyTasks.length === 0 ? (
-                <EmptyState
-                  icon={Target}
-                  title="No pending study tasks"
-                  description="Plan your upcoming revision topics inside Practice -> Study Planner."
-                />
-              ) : (
-                <div className="divide-y divide-neutral-100">
-                  {studyTasks.map((task) => (
-                    <div key={task.id} className="py-2.5 first:pt-0 last:pb-0 space-y-0.5">
-                      <p className="text-sm font-medium text-neutral-950">{task.title}</p>
-                      <p className="text-xs text-neutral-500 tabular-nums">
-                        Due {formatShortDate(task.target_date)} · {task.priority} priority
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <div>

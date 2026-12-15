@@ -30,6 +30,7 @@ const ContactPage = lazy(() => import('@/src/pages/ContactPage').then((m) => ({ 
 const PrivacyPage = lazy(() => import('@/src/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const PublicHomePage = lazy(() => import('@/src/pages/PublicHomePage').then((m) => ({ default: m.PublicHomePage })));
 const TermsPage = lazy(() => import('@/src/pages/TermsPage').then((m) => ({ default: m.TermsPage })));
+const ReviewsPage = lazy(() => import('@/src/pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage })));
 const NotFoundPage = lazy(() => import('@/src/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function RouteLoadingFallback() {
@@ -81,6 +82,7 @@ export default function App() {
           <Route path="/" element={<PublicHomePage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
 

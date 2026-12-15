@@ -72,6 +72,14 @@ export function PrivacyPage() {
                 placed in a community or other shared area may be visible to other Backbench users.
                 Avoid putting sensitive personal information in shared content.
               </p>
+              <p className="mt-3">
+                Student reviews are public. When you submit one, your name, profile photo, academic
+                year, department, and college are copied from your Backbench profile and shown only
+                after you agree to that display. Your email stays hidden unless you separately opt
+                in to showing your verified account email. You can remove your review from the
+                reviews page to remove its public details. Academic details come from your profile
+                and are not independently verified against your school.
+              </p>
             </section>
 
             <section>

@@ -28,16 +28,16 @@ export function AboutPage() {
                   navigate('/');
                 }
               }}
-              className="tactile-button tactile-button--raised inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
+              className="tactile-button inline-flex min-h-9 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
             >
-              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
               Back
             </button>
             <Link
               to="/"
-              className="tactile-button tactile-button--raised inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
+              className="tactile-button inline-flex min-h-9 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
             >
-              <House aria-hidden="true" className="h-4 w-4" />
+              <House aria-hidden="true" className="h-3.5 w-3.5" />
               Home
             </Link>
           </nav>

@@ -18,7 +18,7 @@ const robots = siteUrl
   ? `User-agent: *\nAllow: /\nSitemap: ${siteUrl}/sitemap.xml\n`
   : 'User-agent: *\nDisallow: /\n';
 
-const publicPaths = ['/', '/about', '/contact'];
+const publicPaths = ['/', '/about', '/contact', '/reviews'];
 const sitemapUrls = siteUrl
   ? publicPaths
       .map((path) => `  <url><loc>${new URL(path, `${siteUrl}/`).href}</loc></url>`)

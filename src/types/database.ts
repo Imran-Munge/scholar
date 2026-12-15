@@ -17,8 +17,6 @@ export type ProjectStatus = 'idea' | 'in_progress' | 'completed';
 export type RequestStatus = 'pending' | 'accepted' | 'rejected';
 export type VerificationStatus = 'pending' | 'approved' | 'rejected';
 export type PostType = 'discussion' | 'question' | 'resource' | 'announcement';
-export type StudyStatus = 'pending' | 'in_progress' | 'completed';
-export type StudyPriority = 'low' | 'medium' | 'high';
 export type ResourceType = 'book' | 'cheatsheet' | 'syllabus' | 'tool';
 export type ReportStatus = 'open' | 'reviewed' | 'resolved';
 
@@ -120,6 +118,20 @@ export interface Profile {
   branches?: Branch | null;
   diploma_years?: DiplomaYear | null;
   semesters?: Semester | null;
+}
+
+export interface StudentReview {
+  id: string;
+  author_id: string;
+  rating: number;
+  review_text: string;
+  public_email: string | null;
+  display_name: string;
+  avatar_url: string | null;
+  academic_year: string | null;
+  department: string | null;
+  college_name: string | null;
+  created_at: string;
 }
 
 export interface Subject {
@@ -461,20 +473,6 @@ export interface QuizAttempt {
   completed_at: string;
   created_at: string;
   quizzes?: Pick<Quiz, 'id' | 'title'> | null;
-}
-
-export interface StudyPlan {
-  id: string;
-  user_id: string;
-  title: string;
-  subject_id: string | null;
-  target_date: string;
-  status: StudyStatus;
-  priority: StudyPriority;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
-  subjects?: Subject | null;
 }
 
 export interface Achievement {

@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Award, Calendar, CheckCircle2, Circle, Plus, Target, Trash2 } from 'lucide-react';
+import { Award, Plus, Target } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { supabase } from '@/src/lib/supabase';
 import { formatShortDate } from '@/src/lib/utils';
-import { studyPlanSchema } from '@/src/lib/validators';
-import type { Profile, Quiz, QuizAttempt, QuizQuestion, StudyPlan } from '@/src/types/database';
+import type { Profile, Quiz, QuizAttempt, QuizQuestion } from '@/src/types/database';
 
 type PublicQuizQuestion = Omit<QuizQuestion, 'correct_option_index'>;
-import { EmptyState, FormFieldError, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
+import { EmptyState, ListSkeleton, NoticeBanner, PageHeader } from '@/src/components/shared/Feedback';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import {
@@ -31,13 +27,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/ta
 export function PracticePage() {
   const { user, profile, refreshProfile, hasPermission } = useAuth();
   const { subjects } = useReferenceData();
-  const [tab, setTab] = useState<'quizzes' | 'study-planner' | 'leaderboards'>('quizzes');
+  const [tab, setTab] = useState<'quizzes' | 'leaderboards'>('quizzes');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
-  const [studyPlans, setStudyPlans] = useState<StudyPlan[]>([]);
   const [leaderboard, setLeaderboard] = useState<Profile[]>([]);
 
   // Active quiz runner state
@@ -45,9 +40,6 @@ export function PracticePage() {
   const [activeQuestions, setActiveQuestions] = useState<PublicQuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
-
-  // Study planner modal
-  const [planModalOpen, setPlanModalOpen] = useState(false);
 
   // Quiz builder modal (for mentors/toppers/admins)
   const [quizModalOpen, setQuizModalOpen] = useState(false);
@@ -73,7 +65,7 @@ export function PracticePage() {
     setLoading(true);
     setError(null);
     try {
-      const [quizRes, attRes, planRes, lbRes] = await Promise.all([
+      const [quizRes, attRes, lbRes] = await Promise.all([
         supabase
           .from('quizzes')
           .select('*, subjects(*)')
@@ -85,11 +77,6 @@ export function PracticePage() {
           .eq('user_id', user.id)
           .order('completed_at', { ascending: false }),
         supabase
-          .from('study_plans')
-          .select('*, subjects(*)')
-          .eq('user_id', user.id)
-          .order('target_date', { ascending: true }),
-        supabase
           .from('profiles')
           .select('id, name, username, role, college_id, branch_id, semester_id, headline, bio, avatar_path, avatar_url, github_url, linkedin_url, portfolio_url, points, is_verified, created_at, updated_at, board_id, course_id, year_id, colleges(*), branches!profiles_branch_id_fkey(*)')
           .order('points', { ascending: false })
@@ -98,12 +85,10 @@ export function PracticePage() {
 
       if (quizRes.error) throw quizRes.error;
       if (attRes.error) throw attRes.error;
-      if (planRes.error) throw planRes.error;
       if (lbRes.error) throw lbRes.error;
 
       setQuizzes((quizRes.data as Quiz[]) ?? []);
       setAttempts((attRes.data as QuizAttempt[]) ?? []);
-      setStudyPlans((planRes.data as StudyPlan[]) ?? []);
       setLeaderboard((lbRes.data as unknown as Profile[]) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load practice tools');
@@ -115,51 +100,6 @@ export function PracticePage() {
   useEffect(() => {
     void loadPractice();
   }, [loadPractice]);
-
-  const planForm = useForm<z.infer<typeof studyPlanSchema>>({
-    resolver: zodResolver(studyPlanSchema) as never,
-    defaultValues: { priority: 'medium' },
-  });
-
-  const handleCreateStudyPlan = async (values: z.infer<typeof studyPlanSchema>) => {
-    if (!supabase || !user?.id) return;
-    setError(null);
-    try {
-      const { error: insertErr } = await supabase.from('study_plans').insert({
-        user_id: user.id,
-        title: values.title,
-        subject_id: values.subject_id || null,
-        target_date: values.target_date,
-        priority: values.priority,
-        notes: values.notes || null,
-        status: 'pending',
-      });
-      if (insertErr) throw insertErr;
-      planForm.reset();
-      setPlanModalOpen(false);
-      await loadPractice();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to add study plan');
-    }
-  };
-
-  const handleTogglePlanStatus = async (plan: StudyPlan) => {
-    if (!supabase) return;
-    const nextStatus =
-      plan.status === 'pending'
-        ? 'in_progress'
-        : plan.status === 'in_progress'
-          ? 'completed'
-          : 'pending';
-    await supabase.from('study_plans').update({ status: nextStatus }).eq('id', plan.id);
-    await loadPractice();
-  };
-
-  const handleDeletePlan = async (planId: string) => {
-    if (!supabase) return;
-    await supabase.from('study_plans').delete().eq('id', planId);
-    await loadPractice();
-  };
 
   const handleStartQuiz = async (quiz: Quiz) => {
     if (!supabase) return;
@@ -249,69 +189,9 @@ export function PracticePage() {
     <div className="space-y-6">
       <PageHeader
         title="Practice"
-        description="Test subject mastery with quizzes, organize revision in your study planner, and view peer rankings."
+        description="Take subject quizzes and compare your results with peers."
         action={
-          tab === 'study-planner' ? (
-            <Dialog open={planModalOpen} onOpenChange={setPlanModalOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm">
-                  <Plus className="h-4 w-4" />
-                  Add study task
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>New study task</DialogTitle>
-                  <DialogDescription>Schedule a topic or revision milestone.</DialogDescription>
-                </DialogHeader>
-                <form onSubmit={planForm.handleSubmit(handleCreateStudyPlan)} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <Label>Task Title</Label>
-                    <Input placeholder="Revise B+ Trees & Indexing" {...planForm.register('title')} />
-                    <FormFieldError message={planForm.formState.errors.title?.message} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label>Subject (optional)</Label>
-                      <NativeSelect {...planForm.register('subject_id')}>
-                        <option value="">General</option>
-                        {subjects.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.code} · {s.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Priority</Label>
-                      <NativeSelect {...planForm.register('priority')}>
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                      </NativeSelect>
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Target Date</Label>
-                    <Input type="date" {...planForm.register('target_date')} />
-                    <FormFieldError message={planForm.formState.errors.target_date?.message} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Notes (optional)</Label>
-                    <Textarea placeholder="Chapters or problem sets to complete..." {...planForm.register('notes')} />
-                  </div>
-                  <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setPlanModalOpen(false)}>
-                      Cancel
-                    </Button>
-                    <Button type="submit" disabled={planForm.formState.isSubmitting}>
-                      Save task
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
-          ) : tab === 'quizzes' && canCreateQuiz ? (
+          tab === 'quizzes' && canCreateQuiz ? (
             <Dialog open={quizModalOpen} onOpenChange={setQuizModalOpen}>
               <DialogTrigger asChild>
                 <Button size="sm">
@@ -419,7 +299,6 @@ export function PracticePage() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList>
           <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
-          <TabsTrigger value="study-planner">Study Planner</TabsTrigger>
           <TabsTrigger value="leaderboards">Leaderboards</TabsTrigger>
         </TabsList>
 
@@ -535,70 +414,6 @@ export function PracticePage() {
                 </Card>
               )}
             </>
-          )}
-        </TabsContent>
-
-        <TabsContent value="study-planner">
-          {loading ? (
-            <ListSkeleton />
-          ) : studyPlans.length === 0 ? (
-            <EmptyState
-              icon={Calendar}
-              title="Your study planner is clear"
-              description="Add revision milestones, subject targets, and exam deadlines."
-            />
-          ) : (
-            <div className="space-y-3">
-              {studyPlans.map((plan) => (
-                <Card key={plan.id}>
-                  <CardContent className="p-4 flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePlanStatus(plan)}
-                        className="mt-0.5 text-neutral-700 hover:text-neutral-950 cursor-pointer shrink-0"
-                        title="Cycle status"
-                      >
-                        {plan.status === 'completed' ? (
-                          <CheckCircle2 className="h-5 w-5 text-neutral-950" />
-                        ) : (
-                          <Circle className="h-5 w-5 text-neutral-400" />
-                        )}
-                      </button>
-                      <div className="min-w-0 space-y-0.5">
-                        <p
-                          className={`text-sm font-medium ${
-                            plan.status === 'completed'
-                              ? 'line-through text-neutral-400'
-                              : 'text-neutral-950'
-                          }`}
-                        >
-                          {plan.title}
-                        </p>
-                        <p className="text-xs text-neutral-500 tabular-nums">
-                          {[
-                            plan.subjects?.code,
-                            `Target: ${formatShortDate(plan.target_date)}`,
-                            `${plan.priority} priority`,
-                            plan.status.replace('_', ' '),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePlan(plan.id)}
-                      className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900 shrink-0"
-                      title="Delete task"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
           )}
         </TabsContent>
 

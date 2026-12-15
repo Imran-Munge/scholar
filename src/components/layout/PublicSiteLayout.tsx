@@ -19,6 +19,9 @@ export function PublicSiteLayout({
           </Link>
 
           <nav aria-label="Main" className="flex shrink-0 items-center gap-1 sm:gap-3">
+            <Link to="/reviews" className="nav-link inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 sm:px-2.5">
+              Reviews
+            </Link>
             <Link to="/about" className="nav-link hidden min-h-11 items-center rounded-lg px-2.5 text-sm text-neutral-600 hover:text-neutral-950 sm:inline-flex">
               About
             </Link>
