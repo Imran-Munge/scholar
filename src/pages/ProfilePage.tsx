@@ -73,7 +73,7 @@ function isRetryableProfileSaveError(error: unknown): boolean {
 }
 
 async function retryProfileSave<T extends { error: unknown }>(
-  operation: () => Promise<T>,
+  operation: () => PromiseLike<T>,
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
