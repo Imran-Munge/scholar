@@ -320,7 +320,7 @@ npm run preview
 
 ## Database and Supabase setup
 
-Database definitions live in `supabase/migrations/`. The current repository includes migrations numbered **001 through 014**, plus seed data and SQL tests.
+Database definitions live in `supabase/migrations/`. The current repository includes ordered migrations **001 through 016**, plus seed data and SQL tests. Migration 015 adds public student reviews; migration 016 fixes recursive Row Level Security evaluation on profile updates.
 
 A migration file existing in Git does **not** prove that it has been applied to a remote Supabase project.
 
@@ -328,7 +328,7 @@ Before setting up or changing a database:
 
 1. Confirm that you have access to the correct Supabase project.
 2. Inspect its migration history and compare it with the repository.
-3. Review pending SQL changes and their dependencies.
+3. Review pending SQL changes and their dependencies. In particular, migration 016 replaces the recursive profile-update policy introduced in migration 002.
 4. Apply migrations in order using the project's approved deployment process.
 5. Deploy the required Edge Functions and configure their secrets.
 6. Verify RLS, authentication, storage, and reference data in the target environment.
