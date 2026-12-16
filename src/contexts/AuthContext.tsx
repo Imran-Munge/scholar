@@ -555,6 +555,25 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clerkUser, ensureProfile]);
 
+  useEffect(() => {
+    if (!clerkUser || !clerkSession?.isSignedIn || !profileError || loading) return;
+    if (!isTransientNetworkError(profileError)) return;
+
+    const retryWhenConnectionReturns = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      void retryProfileProvisioning().catch((error: unknown) => {
+        console.warn('Automatic account setup retry failed:', error);
+      });
+    };
+
+    window.addEventListener('online', retryWhenConnectionReturns);
+    document.addEventListener('visibilitychange', retryWhenConnectionReturns);
+    return () => {
+      window.removeEventListener('online', retryWhenConnectionReturns);
+      document.removeEventListener('visibilitychange', retryWhenConnectionReturns);
+    };
+  }, [clerkSession?.isSignedIn, clerkUser, loading, profileError, retryProfileProvisioning]);
+
   const hasPermission = useCallback(
     (permission: string) => platformAccess.permissions.includes(permission),
     [platformAccess.permissions],
