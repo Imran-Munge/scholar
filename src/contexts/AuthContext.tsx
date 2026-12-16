@@ -150,7 +150,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) {
         if (error.code === 'PGRST202' || error.message?.includes('404') || error.message?.toLowerCase().includes('not found')) {
           throw new Error(
-            'Database setup is incomplete: the Supabase identity migrations have not been applied. Run migrations 011, 012, and 013 in the configured Supabase project.',
+            'Database setup is incomplete: the Supabase identity migrations have not been applied. Run migrations 011, 012, 013, and 016 in order in the configured Supabase project.',
           );
         }
         throw new Error(`Unable to verify account status: ${error.message}`);
