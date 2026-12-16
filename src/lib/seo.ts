@@ -1,8 +1,10 @@
 export type JsonLdBuilder = (siteUrl: string) => Record<string, unknown>;
 
+const DEFAULT_PUBLIC_SITE_URL = 'https://backbench.siketechnologies.com';
+
 export function getConfiguredSiteUrl(): string | null {
   const rawUrl = import.meta.env.VITE_SITE_URL?.trim();
-  if (!rawUrl) return null;
+  if (!rawUrl) return import.meta.env.PROD ? DEFAULT_PUBLIC_SITE_URL : null;
 
   try {
     const url = new URL(rawUrl);
@@ -35,6 +37,19 @@ export function buildBackbenchStructuredData(siteUrl: string): Record<string, un
         '@id': companyId,
         name: 'SIKE Technologies',
         url: 'https://siketechnologies.com',
+        logo: `${siteUrl}/android-chrome-512x512.png`,
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${siteUrl}/#organization`,
+        name: 'Backbench',
+        alternateName: 'Backbench student platform',
+        url: siteUrl,
+        logo: `${siteUrl}/android-chrome-512x512.png`,
+        slogan: 'From Backbench to Big Things.',
+        description: 'A learning and growth platform for polytechnic and diploma students in India.',
+        founder: { '@id': creatorId },
+        parentOrganization: { '@id': companyId },
       },
       {
         '@type': 'Person',
@@ -42,13 +57,17 @@ export function buildBackbenchStructuredData(siteUrl: string): Record<string, un
         name: 'Imran Arif Munge',
         jobTitle: 'Founder, Creator & Developer of Backbench',
         url: `${siteUrl}/about`,
+        image: `${siteUrl}/imran-munge.jpg`,
+        worksFor: { '@id': companyId },
+        description: 'Founder, creator, and developer of Backbench, a student learning and growth platform by SIKE Technologies.',
       },
       {
         '@type': 'WebSite',
         '@id': `${siteUrl}/#website`,
         name: 'Backbench',
+        alternateName: 'Backbench student platform',
         url: siteUrl,
-        publisher: { '@id': companyId },
+        publisher: { '@id': `${siteUrl}/#organization` },
         inLanguage: 'en-IN',
       },
       {
@@ -59,10 +78,27 @@ export function buildBackbenchStructuredData(siteUrl: string): Record<string, un
         operatingSystem: 'Web',
         url: siteUrl,
         description:
-          'A student platform for study resources, exam preparation, student communities, mentorship, opportunities, and projects.',
+          'A learning and growth platform for polytechnic and diploma students in India, with study notes, past papers, exam practice, mentorship, communities, and opportunities.',
         creator: { '@id': creatorId },
-        publisher: { '@id': companyId },
+        publisher: { '@id': `${siteUrl}/#organization` },
       },
     ],
   };
+}
+
+export function buildFounderProfileStructuredData(siteUrl: string): Record<string, unknown> {
+  const graph = buildBackbenchStructuredData(siteUrl) as {
+    '@context': string;
+    '@graph': Array<Record<string, unknown>>;
+  };
+
+  graph['@graph'].push({
+    '@type': 'ProfilePage',
+    '@id': `${siteUrl}/about#webpage`,
+    url: `${siteUrl}/about`,
+    name: 'Imran Arif Munge | Founder of Backbench',
+    mainEntity: { '@id': `${siteUrl}/#imran-arif-munge` },
+  });
+
+  return graph;
 }

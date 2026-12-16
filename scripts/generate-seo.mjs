@@ -2,15 +2,17 @@ import { writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
-import { getPublicSiteUrl } from './site-url.mjs';
+import { DEFAULT_PUBLIC_SITE_URL, getPublicSiteUrl } from './site-url.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const env = loadEnv('production', root, 'VITE_');
 const configuredUrl = process.env.VITE_SITE_URL ?? env.VITE_SITE_URL;
-const siteUrl = getPublicSiteUrl(configuredUrl);
+const siteUrl = configuredUrl?.trim()
+  ? getPublicSiteUrl(configuredUrl)
+  : DEFAULT_PUBLIC_SITE_URL;
 const publicDir = resolve(root, 'public');
 
-if (configuredUrl && !siteUrl) {
+if (configuredUrl?.trim() && !siteUrl) {
   console.warn('VITE_SITE_URL must be an HTTPS origin; generating noindex robots and an empty sitemap.');
 }
 

@@ -50,9 +50,12 @@ export function Seo({
     setMeta('property', 'og:title', title);
     setMeta('property', 'og:description', description);
     setMeta('property', 'og:type', 'website');
+    setMeta('property', 'og:site_name', 'Backbench');
+    setMeta('property', 'og:locale', 'en_IN');
     setMeta('property', 'og:url', canonicalUrl);
     setMeta('property', 'og:image', imageUrl);
     setMeta('property', 'og:image:alt', imageUrl ? 'Backbench — From Backbench to Big Things' : null);
+    setMeta('name', 'twitter:image:alt', imageUrl ? 'Backbench — From Backbench to Big Things' : null);
 
     let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonicalUrl) {

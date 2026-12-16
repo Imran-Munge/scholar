@@ -1,3 +1,5 @@
+export const DEFAULT_PUBLIC_SITE_URL = 'https://backbench.siketechnologies.com';
+
 export function getPublicSiteUrl(rawUrl) {
   if (!rawUrl) return null;
 

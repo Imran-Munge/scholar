@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, House } from 'lucide-react';
 import { PublicSiteLayout } from '@/src/components/layout/PublicSiteLayout';
 import { Seo } from '@/src/components/seo/Seo';
-import { buildBackbenchStructuredData } from '@/src/lib/seo';
+import { buildFounderProfileStructuredData } from '@/src/lib/seo';
 
 export function AboutPage() {
   const navigate = useNavigate();
@@ -13,7 +13,7 @@ export function AboutPage() {
         title="About Backbench | Meet the Founder"
         description="Meet Imran Arif Munge, Founder and Creator of Backbench, an independent student-focused product by SIKE Technologies."
         path="/about"
-        structuredData={buildBackbenchStructuredData}
+        structuredData={buildFounderProfileStructuredData}
       />
       <PublicSiteLayout>
         <article className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-20 lg:px-8">

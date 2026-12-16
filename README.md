@@ -287,7 +287,7 @@ Set the values for your own development environment:
 | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key for the frontend |
 | `VITE_SUPABASE_URL` | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase publishable/anonymous key |
-| `VITE_SITE_URL` | Optional canonical public site origin used by SEO generation |
+| `VITE_SITE_URL` | Canonical public HTTPS origin used by SEO metadata and sitemap; defaults to `https://backbench.siketechnologies.com` for production builds |
 
 The `VITE_*` values are embedded into the browser bundle at build time. Use only values intended to be public. Never use a service-role key or storage secret here.
 
@@ -359,6 +359,8 @@ npx wrangler pages deploy dist --project-name scholar --branch main
 The repository includes a Pages SPA fallback rule at `public/_redirects` so client-side routes can be refreshed directly.
 
 Remember: Vite's `VITE_*` variables are read when the build runs. Configure the correct environment before building the bundle you intend to deploy.
+
+Production SEO generation writes an indexable `robots.txt`, a sitemap of public pages, canonical URLs, social preview metadata, and structured data for Backbench and its founder. Submit `https://backbench.siketechnologies.com/sitemap.xml` in Google Search Console after deployment.
 
 Deploying the frontend does not automatically apply Supabase migrations or deploy Edge Functions. Those backend resources have their own release process.
 

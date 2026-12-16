@@ -5,7 +5,7 @@ import { Seo } from '@/src/components/seo/Seo';
 import { buildBackbenchStructuredData } from '@/src/lib/seo';
 
 const description =
-  'More than a student platform. Discover study resources, exam preparation, internships, skills, student communities, mentorship and startup opportunities. From Backbench to Big Things.';
+  'Study with Backbench: find notes, past papers, exam practice, mentorship, communities and opportunities for polytechnic and diploma students in India.';
 
 const pathways = [
   {
@@ -42,7 +42,7 @@ export function PublicHomePage() {
   return (
     <>
       <Seo
-        title="Backbench | From Backbench to Big Things"
+        title="Backbench | Study Resources & Exam Prep for Students"
         description={description}
         path="/"
         structuredData={buildBackbenchStructuredData}
