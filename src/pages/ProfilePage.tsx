@@ -310,6 +310,7 @@ export function ProfilePage() {
       setError('Your profile could not be saved because the account service is unavailable. Please try again.');
       return;
     }
+    const profileClient = client;
 
     if (isOnboarding) {
       const requiredFields = [
@@ -330,7 +331,7 @@ export function ProfilePage() {
 
     try {
       const { data: savedProfile, error: updErr } = await retryProfileSave(() =>
-        client
+        profileClient
           .from('profiles')
           .update({
             name: values.name,
