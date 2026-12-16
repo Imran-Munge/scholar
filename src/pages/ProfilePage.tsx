@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { Award, Check, FileCheck, Plus, ShieldCheck, Upload, X } from 'lucide-re
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { supabase, uploadFileToBucket } from '@/src/lib/supabase';
-import { formatShortDate, getInitials, isSafeHttpUrl } from '@/src/lib/utils';
+import { formatShortDate, getInitials, isProfileComplete, isSafeHttpUrl } from '@/src/lib/utils';
 import {
   achievementSchema,
   certificateSchema,
@@ -44,13 +45,21 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
 
 export function ProfilePage() {
-  const { user, profile, refreshProfile, hasPermission } = useAuth();
+  const { user, profile, refreshProfile, hasPermission, platformRole } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isOnboarding =
+    Boolean(profile && !isProfileComplete(profile)) &&
+    profile?.role !== 'admin' &&
+    platformRole !== 'ADMIN' &&
+    platformRole !== 'SUPER_ADMIN';
   const {
     boards,
     colleges,
     diplomaYears,
     semesters,
     loading: refLoading,
+    error: referenceError,
     getCollegesForBoard,
     getCoursesForCollege,
     getSemestersForYear,
@@ -75,7 +84,7 @@ export function ProfilePage() {
 
   const loadProfileData = useCallback(async () => {
     const client = supabase;
-    if (!client || !user?.id) {
+    if (isOnboarding || !client || !user?.id) {
       setLoading(false);
       return;
     }
@@ -145,7 +154,7 @@ export function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [hasPermission, user?.id]);
+  }, [hasPermission, isOnboarding, user?.id]);
 
   useEffect(() => {
     void loadProfileData();
@@ -248,9 +257,30 @@ export function ProfilePage() {
   });
 
   const handleSaveProfile = async (values: z.infer<typeof profileUpdateSchema>) => {
-    if (!supabase || !user?.id) return;
     setError(null);
     setSuccessMsg(null);
+    if (!supabase || !user?.id) {
+      setError('Your profile could not be saved because the account service is unavailable. Please try again.');
+      return;
+    }
+
+    if (isOnboarding) {
+      const requiredFields = [
+        ['college_id', values.college_id, 'Select your college'],
+        ['course_id', values.course_id, 'Select your course or department'],
+        ['year_id', values.year_id, 'Select your academic year'],
+        ['semester_id', values.semester_id, 'Select your semester'],
+      ] as const;
+      const missingFields = requiredFields.filter(([, value]) => !value?.trim());
+      for (const [field, , message] of missingFields) {
+        profileForm.setError(field, { type: 'required', message });
+      }
+      if (!isProfileComplete(values)) {
+        setError('Complete your name, username, college, course, academic year, and semester to continue.');
+        return;
+      }
+    }
+
     try {
       const { error: updErr } = await supabase
         .from('profiles')
@@ -274,6 +304,20 @@ export function ProfilePage() {
       await refreshProfile();
       profileForm.reset(values);
       setSuccessMsg('Profile saved.');
+      if (isOnboarding) {
+        const from = (
+          location.state as {
+            from?: { pathname?: string; search?: string; hash?: string };
+          } | null
+        )?.from;
+        const destination =
+          from?.pathname?.startsWith('/') &&
+          !from.pathname.startsWith('//') &&
+          from.pathname !== '/profile'
+            ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
+            : '/home';
+        navigate(destination, { replace: true });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save profile');
     }
@@ -403,27 +447,44 @@ export function ProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Profile"
-        description="Manage your academic portfolio, achievements, certificates, and role verification."
+        title={isOnboarding ? 'Complete your profile' : 'Profile'}
+        description={
+          isOnboarding
+            ? 'Add your academic details to get started. You can add portfolio links and other details later.'
+            : 'Manage your academic portfolio, achievements, certificates, and role verification.'
+        }
       />
 
       {error && <NoticeBanner tone="error" message={error} />}
+      {isOnboarding && referenceError && (
+        <NoticeBanner
+          tone="error"
+          title="Academic details could not be loaded"
+          message={`${referenceError}. Please try again before completing your profile.`}
+        />
+      )}
       {successMsg && <NoticeBanner tone="success" message={successMsg} />}
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList>
-          <TabsTrigger value="portfolio">Portfolio</TabsTrigger>
-          <TabsTrigger value="achievements">Achievements</TabsTrigger>
-          <TabsTrigger value="verification">Verification</TabsTrigger>
-          {hasPermission('admin.academics.manage') && (
-            <TabsTrigger value="academics">Academic Data</TabsTrigger>
-          )}
-        </TabsList>
+        {!isOnboarding && (
+          <TabsList>
+            <TabsTrigger value="portfolio">Portfolio</TabsTrigger>
+            <TabsTrigger value="achievements">Achievements</TabsTrigger>
+            <TabsTrigger value="verification">Verification</TabsTrigger>
+            {hasPermission('admin.academics.manage') && (
+              <TabsTrigger value="academics">Academic Data</TabsTrigger>
+            )}
+          </TabsList>
+        )}
 
         <TabsContent value="portfolio" className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div
+            className={
+              isOnboarding ? 'grid grid-cols-1 gap-6' : 'grid grid-cols-1 lg:grid-cols-3 gap-6'
+            }
+          >
             {/* Avatar & Badges */}
-            <div className="space-y-6">
+            <div className={isOnboarding ? 'hidden' : 'space-y-6'}>
               <Card>
                 <CardContent className="p-6 flex flex-col items-center text-center space-y-4">
                   <Avatar className="h-20 w-20">
@@ -486,11 +547,13 @@ export function ProfilePage() {
             </div>
 
             {/* Edit Profile Form */}
-            <Card className="lg:col-span-2">
+            <Card className={isOnboarding ? '' : 'lg:col-span-2'}>
               <CardHeader>
-                <CardTitle>Academic Portfolio Details</CardTitle>
+                <CardTitle>{isOnboarding ? 'Your academic details' : 'Academic Portfolio Details'}</CardTitle>
                 <CardDescription>
-                  Keep your college, branch, semester, and external portfolio links up to date.
+                  {isOnboarding
+                    ? 'Your college and current course help us tailor your Backbench workspace.'
+                    : 'Keep your college, branch, semester, and external portfolio links up to date.'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -533,10 +596,10 @@ export function ProfilePage() {
                           value={selectedBoardId || ''}
                           onChange={(e) => {
                             profileForm.setValue('board_id', e.target.value, { shouldDirty: true });
-                            profileForm.setValue('college_id', '', { shouldDirty: true });
-                            profileForm.setValue('course_id', '', { shouldDirty: true });
-                            profileForm.setValue('year_id', '', { shouldDirty: true });
-                            profileForm.setValue('semester_id', '', { shouldDirty: true });
+                            profileForm.setValue('college_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('course_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('year_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
                           }}
                         >
                           <option value="">{refLoading ? 'Loading boards...' : 'Select board'}</option>
@@ -554,10 +617,10 @@ export function ProfilePage() {
                           disabled={refLoading || (boards.length > 0 && !selectedBoardId)}
                           value={selectedCollegeId || ''}
                           onValueChange={(next) => {
-                            profileForm.setValue('college_id', next, { shouldDirty: true });
-                            profileForm.setValue('course_id', '', { shouldDirty: true });
-                            profileForm.setValue('year_id', '', { shouldDirty: true });
-                            profileForm.setValue('semester_id', '', { shouldDirty: true });
+                            profileForm.setValue('college_id', next, { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('course_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('year_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
                           }}
                           options={collegeOptions}
                           allowClear
@@ -571,6 +634,7 @@ export function ProfilePage() {
                           }
                           searchPlaceholder="Search institute..."
                         />
+                        <FormFieldError message={profileForm.formState.errors.college_id?.message} />
                       </div>
                     </div>
 
@@ -581,9 +645,9 @@ export function ProfilePage() {
                           disabled={refLoading || !selectedCollegeId}
                           value={selectedCourseId || ''}
                           onValueChange={(next) => {
-                            profileForm.setValue('course_id', next, { shouldDirty: true });
-                            profileForm.setValue('year_id', '', { shouldDirty: true });
-                            profileForm.setValue('semester_id', '', { shouldDirty: true });
+                            profileForm.setValue('course_id', next, { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('year_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
                           }}
                           options={courseOptions}
                           allowClear
@@ -593,6 +657,7 @@ export function ProfilePage() {
                           }
                           searchPlaceholder="Search course..."
                         />
+                        <FormFieldError message={profileForm.formState.errors.course_id?.message} />
                       </div>
 
                       <div className="space-y-1.5">
@@ -601,8 +666,8 @@ export function ProfilePage() {
                           disabled={refLoading || !selectedCourseId}
                           value={selectedYearId || ''}
                           onChange={(e) => {
-                            profileForm.setValue('year_id', e.target.value, { shouldDirty: true });
-                            profileForm.setValue('semester_id', '', { shouldDirty: true });
+                            profileForm.setValue('year_id', e.target.value, { shouldDirty: true, shouldValidate: isOnboarding });
+                            profileForm.setValue('semester_id', '', { shouldDirty: true, shouldValidate: isOnboarding });
                           }}
                         >
                           <option value="">
@@ -614,6 +679,7 @@ export function ProfilePage() {
                             </option>
                           ))}
                         </NativeSelect>
+                        <FormFieldError message={profileForm.formState.errors.year_id?.message} />
                       </div>
 
                       <div className="space-y-1.5">
@@ -622,7 +688,10 @@ export function ProfilePage() {
                           disabled={refLoading || !selectedYearId}
                           value={selectedSemesterId || ''}
                           onChange={(e) =>
-                            profileForm.setValue('semester_id', e.target.value, { shouldDirty: true })
+                            profileForm.setValue('semester_id', e.target.value, {
+                              shouldDirty: true,
+                              shouldValidate: isOnboarding,
+                            })
                           }
                         >
                           <option value="">
@@ -634,6 +703,7 @@ export function ProfilePage() {
                             </option>
                           ))}
                         </NativeSelect>
+                        <FormFieldError message={profileForm.formState.errors.semester_id?.message} />
                       </div>
                     </div>
                   </div>
@@ -654,14 +724,18 @@ export function ProfilePage() {
                   </div>
 
                   <Button type="submit" disabled={profileForm.formState.isSubmitting}>
-                    {profileForm.formState.isSubmitting ? 'Saving...' : 'Save changes'}
+                    {profileForm.formState.isSubmitting
+                      ? 'Saving...'
+                      : isOnboarding
+                        ? 'Complete profile and continue'
+                        : 'Save changes'}
                   </Button>
                 </form>
               </CardContent>
             </Card>
           </div>
 
-          {projects.length > 0 && (
+          {!isOnboarding && projects.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">Your Published Projects</CardTitle>
@@ -680,7 +754,7 @@ export function ProfilePage() {
           )}
         </TabsContent>
 
-        <TabsContent value="achievements" className="space-y-6">
+        {!isOnboarding && <TabsContent value="achievements" className="space-y-6">
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Dialog open={achModalOpen} onOpenChange={setAchModalOpen}>
               <DialogTrigger asChild>
@@ -861,9 +935,9 @@ export function ProfilePage() {
               </Card>
             </div>
           )}
-        </TabsContent>
+        </TabsContent>}
 
-        <TabsContent value="verification" className="space-y-6">
+        {!isOnboarding && <TabsContent value="verification" className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader>
@@ -992,9 +1066,9 @@ export function ProfilePage() {
               </CardContent>
             </Card>
           )}
-        </TabsContent>
+        </TabsContent>}
 
-        {hasPermission('admin.academics.manage') && (
+        {!isOnboarding && hasPermission('admin.academics.manage') && (
           <TabsContent value="academics" className="space-y-6">
             <AdminAcademicManager />
           </TabsContent>

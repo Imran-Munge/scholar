@@ -1,8 +1,27 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { Profile } from '@/src/types/database';
+
+type ProfileCompletionDetails = Partial<Pick<
+  Profile,
+  'name' | 'username' | 'college_id' | 'course_id' | 'branch_id' | 'year_id' | 'semester_id'
+>> & {
+  semesters?: Pick<NonNullable<Profile['semesters']>, 'year_id'> | null;
+};
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+export function isProfileComplete(profile: ProfileCompletionDetails | null | undefined): boolean {
+  return Boolean(
+    profile?.name?.trim() &&
+      profile.username?.trim() &&
+      profile.college_id &&
+      (profile.course_id || profile.branch_id) &&
+      (profile.year_id || profile.semesters?.year_id) &&
+      profile.semester_id,
+  );
 }
 
 export function isSafeHttpUrl(url?: string | null): boolean {

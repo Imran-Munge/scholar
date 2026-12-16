@@ -5,11 +5,26 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { AppShell } from '@/src/components/layout/AppShell';
 import { Button } from '@/src/components/ui/button';
 import { Seo } from '@/src/components/seo/Seo';
+import { isProfileComplete } from '@/src/lib/utils';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn } = useUser();
-  const { loading, profileError, accountStatus, retryProfileProvisioning, signOut } = useAuth();
-  const { pathname } = useLocation();
+  const {
+    loading,
+    profile,
+    profileError,
+    platformRole,
+    accountStatus,
+    retryProfileProvisioning,
+    signOut,
+  } = useAuth();
+  const location = useLocation();
+  const { pathname } = location;
+  const requiresProfileSetup =
+    Boolean(profile && !isProfileComplete(profile)) &&
+    profile?.role !== 'admin' &&
+    platformRole !== 'ADMIN' &&
+    platformRole !== 'SUPER_ADMIN';
   const privatePageSeo = (
     <Seo
       title="Backbench Student Workspace"
@@ -19,7 +34,11 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     />
   );
 
-  if (!isLoaded || (isSignedIn && loading)) {
+  if (
+    !isLoaded ||
+    (isSignedIn && loading) ||
+    (isSignedIn && !profile && !profileError && !accountStatus?.suspended)
+  ) {
     return (
       <>
         {privatePageSeo}
@@ -89,6 +108,14 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
         </div>
       </>
     );
+  }
+
+  if (requiresProfileSetup && pathname !== '/profile') {
+    return <Navigate to="/profile" replace state={{ from: location }} />;
+  }
+
+  if (requiresProfileSetup) {
+    return <>{privatePageSeo}{children}</>;
   }
 
   return <>{privatePageSeo}<AppShell>{children}</AppShell></>;
