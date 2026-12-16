@@ -1,12 +1,16 @@
--- Fix recursive RLS evaluation on public.profiles.
+-- Fix recursive RLS evaluation on public.profiles without exposing a
+-- SECURITY DEFINER helper through the PostgREST-exposed public schema.
 --
--- The original profile UPDATE policy queried public.profiles from its own
--- WITH CHECK expression to compare role/is_verified. Since RLS is enabled on
--- that table, PostgreSQL recursively evaluated the same policy (42P17).
---
--- Read the actor's protected values inside a narrowly scoped SECURITY DEFINER
--- helper, which bypasses table RLS while still enforcing the identity mapping.
-create or replace function public.can_update_profile(
+-- The original UPDATE policy queried public.profiles from its own WITH CHECK
+-- expression, causing PostgreSQL to recursively evaluate the same policy
+-- (SQLSTATE 42P17). The narrowly scoped helper lives in a non-exposed schema
+-- and preserves the existing role and verification checks.
+
+create schema if not exists private authorization postgres;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+
+create or replace function private.can_update_profile(
   p_profile_id uuid,
   p_new_role public.user_role,
   p_new_is_verified boolean
@@ -32,9 +36,9 @@ as $function$
   );
 $function$;
 
-revoke all on function public.can_update_profile(uuid, public.user_role, boolean)
+revoke all on function private.can_update_profile(uuid, public.user_role, boolean)
   from public, anon;
-grant execute on function public.can_update_profile(uuid, public.user_role, boolean)
+grant execute on function private.can_update_profile(uuid, public.user_role, boolean)
   to authenticated;
 
 drop policy if exists "Users update own profile without escalating role"
@@ -49,5 +53,6 @@ create policy "Users update own profile without escalating role"
     or public.is_admin()
   )
   with check (
-    public.can_update_profile(id, role, is_verified)
+    private.can_update_profile(id, role, is_verified)
+    and (select public.current_profile_id()) is not null
   );
