@@ -305,7 +305,8 @@ export function ProfilePage() {
   const handleSaveProfile = async (values: z.infer<typeof profileUpdateSchema>) => {
     setError(null);
     setSuccessMsg(null);
-    if (!supabase || !user?.id) {
+    const client = supabase;
+    if (!client || !user?.id) {
       setError('Your profile could not be saved because the account service is unavailable. Please try again.');
       return;
     }
@@ -329,7 +330,7 @@ export function ProfilePage() {
 
     try {
       const { data: savedProfile, error: updErr } = await retryProfileSave(() =>
-        supabase
+        client
           .from('profiles')
           .update({
             name: values.name,
