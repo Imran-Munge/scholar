@@ -44,6 +44,52 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/ta
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const asUuidOrNull = (val?: string | null) => (val && UUID_REGEX.test(val) ? val : null);
 
+function getProfileSaveErrorMessage(error: unknown): string {
+  const value = error as {
+    message?: unknown;
+    details?: unknown;
+    hint?: unknown;
+    code?: unknown;
+  } | null;
+  const message = [value?.message, value?.details, value?.hint]
+    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+    .join(' · ');
+  const code = typeof value?.code === 'string' ? ` (code: ${value.code})` : '';
+  return message
+    ? `Unable to save profile: ${message}${code}`
+    : error instanceof Error
+      ? `Unable to save profile: ${error.message}`
+      : 'Unable to save profile. Please check your connection and try again.';
+}
+
+function isRetryableProfileSaveError(error: unknown): boolean {
+  const value = error as { message?: unknown; status?: unknown } | null;
+  const message = String(value?.message ?? error ?? '').toLowerCase();
+  const status = Number(value?.status ?? 0);
+  return /load failed|failed to fetch|networkerror|network request failed|fetch failed|timed out|timeout/.test(message)
+    || status === 408
+    || status === 429
+    || status >= 500;
+}
+
+async function retryProfileSave<T extends { error: unknown }>(
+  operation: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const result = await operation();
+      if (!result.error) return result;
+      if (!isRetryableProfileSaveError(result.error) || attempt === 2) {
+        throw result.error;
+      }
+    } catch (error) {
+      if (!isRetryableProfileSaveError(error) || attempt === 2) throw error;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 400 * 2 ** attempt));
+  }
+  throw new Error('Unable to save profile after retrying the network request.');
+}
+
 export function ProfilePage() {
   const { user, profile, refreshProfile, hasPermission, platformRole } = useAuth();
   const location = useLocation();
@@ -282,25 +328,34 @@ export function ProfilePage() {
     }
 
     try {
-      const { error: updErr } = await supabase
-        .from('profiles')
-        .update({
-          name: values.name,
-          username: values.username,
-          headline: values.headline || null,
-          bio: values.bio || null,
-          board_id: asUuidOrNull(values.board_id),
-          college_id: asUuidOrNull(values.college_id),
-          course_id: asUuidOrNull(values.course_id),
-          branch_id: asUuidOrNull(values.course_id),
-          year_id: asUuidOrNull(values.year_id),
-          semester_id: asUuidOrNull(values.semester_id),
-          github_url: values.github_url || null,
-          linkedin_url: values.linkedin_url || null,
-          portfolio_url: values.portfolio_url || null,
-        })
-        .eq('id', user.id);
+      const { data: savedProfile, error: updErr } = await retryProfileSave(() =>
+        supabase
+          .from('profiles')
+          .update({
+            name: values.name,
+            username: values.username,
+            headline: values.headline || null,
+            bio: values.bio || null,
+            board_id: asUuidOrNull(values.board_id),
+            college_id: asUuidOrNull(values.college_id),
+            course_id: asUuidOrNull(values.course_id),
+            branch_id: asUuidOrNull(values.course_id),
+            year_id: asUuidOrNull(values.year_id),
+            semester_id: asUuidOrNull(values.semester_id),
+            github_url: values.github_url || null,
+            linkedin_url: values.linkedin_url || null,
+            portfolio_url: values.portfolio_url || null,
+          })
+          .eq('id', user.id)
+          .select('id')
+          .maybeSingle(),
+      );
       if (updErr) throw updErr;
+      if (!savedProfile) {
+        throw new Error(
+          'No profile row was updated. Your session-to-profile mapping or profile update permissions may be out of sync. Please sign out and sign in again; if this continues, contact support.',
+        );
+      }
       await refreshProfile();
       profileForm.reset(values);
       setSuccessMsg('Profile saved.');
@@ -319,7 +374,7 @@ export function ProfilePage() {
         navigate(destination, { replace: true });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save profile');
+      setError(getProfileSaveErrorMessage(err));
     }
   };
 
