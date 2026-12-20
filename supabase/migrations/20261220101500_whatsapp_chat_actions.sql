@@ -8,7 +8,7 @@ alter table public.conversations
 alter table public.messages
   add column if not exists is_deleted boolean not null default false,
   add column if not exists deleted_at timestamptz,
-  add column if not exists deleted_by uuid references public.profiles(id) on delete set null,
+  add column if not exists deleted_by uuid,
   add column if not exists reply_to_message_id uuid references public.messages(id) on delete set null,
   add column if not exists forwarded_from_message_id uuid references public.messages(id) on delete set null;
 
