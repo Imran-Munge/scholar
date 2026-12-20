@@ -85,6 +85,8 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
     if (data) setCallHistory(data as CallSession[]);
   }, [conversationId]);
 
+  useEffect(() => { void refreshHistory(); }, [refreshHistory]);
+
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
@@ -102,7 +104,6 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
     };
 
     void loadPending();
-    void refreshHistory();
 
     const channel = supabase
       .channel(`direct-calls:${userId}`)
