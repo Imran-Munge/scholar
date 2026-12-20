@@ -436,6 +436,11 @@ export interface Message {
   sender_id: string;
   content: string;
   is_read: boolean;
+  message_type?: 'text' | 'image';
+  attachment_path?: string | null;
+  attachment_mime_type?: string | null;
+  attachment_name?: string | null;
+  attachment_size?: number | null;
   created_at: string;
 }
 
