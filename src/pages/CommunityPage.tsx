@@ -224,6 +224,25 @@ export function CommunityPage() {
   );
 
   useEffect(() => {
+    if (!supabase || !user?.id) return;
+    const channel = supabase
+      .channel(`conversation-hides:${user.id}`)
+      .on('postgres_changes', {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'conversation_hides',
+        filter: `user_id=eq.${user.id}`,
+      }, (payload) => {
+        const removed = payload.old as { conversation_id?: string };
+        if (removed.conversation_id) {
+          setHiddenConversationIds((prev) => new Set([...prev].filter((id) => id !== removed.conversation_id)));
+        }
+      })
+      .subscribe();
+    return () => { void supabase?.removeChannel(channel); };
+  }, [user?.id]);
+
+  useEffect(() => {
     const peerParam = searchParams.get('peer');
     const tabParam = searchParams.get('tab') as CommunityTab | null;
     if (tabParam && ['communities', 'feed', 'students', 'messages'].includes(tabParam)) {
