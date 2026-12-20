@@ -77,6 +77,7 @@ export function CommunityPage() {
   const [hiddenConversationIds, setHiddenConversationIds] = useState<Set<string>>(() => new Set());
   const [activeConversationId, setActiveConversationId] = useState<string | null>(() => searchParams.get('conversation'));
   const [messages, setMessages] = useState<Message[]>([]);
+  const [hiddenMessageIds, setHiddenMessageIds] = useState<Set<string>>(() => new Set());
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [messageActionId, setMessageActionId] = useState<string | null>(null);
@@ -256,25 +257,31 @@ export function CommunityPage() {
 
   // Load messages for active 1-to-1 conversation
   useEffect(() => {
-    if (!supabase || !activeConversationId) {
+    if (!supabase || !activeConversationId || !user?.id) {
       setMessages([]);
+      setHiddenMessageIds(new Set());
       return;
     }
 
     let cancelled = false;
-    supabase
-      .from('messages')
-      .select('*')
-      .eq('conversation_id', activeConversationId)
-      .order('created_at', { ascending: true })
-      .then(({ data, error: msgErr }) => {
-        if (cancelled) return;
-        if (msgErr) {
-          setError(msgErr.message);
-          return;
-        }
-        setMessages((data as Message[]) ?? []);
-      });
+    setMessages([]);
+    setHiddenMessageIds(new Set());
+    Promise.all([
+      supabase.from('messages').select('*').eq('conversation_id', activeConversationId).order('created_at', { ascending: true }),
+      supabase.from('message_hides').select('message_id').eq('conversation_id', activeConversationId).eq('user_id', user.id),
+    ]).then(([messageResult, hiddenResult]) => {
+      if (cancelled) return;
+      if (messageResult.error) {
+        setError(messageResult.error.message);
+        return;
+      }
+      if (hiddenResult.error) {
+        setError(hiddenResult.error.message);
+        return;
+      }
+      setMessages((messageResult.data as Message[]) ?? []);
+      setHiddenMessageIds(new Set((hiddenResult.data ?? []).map((row) => row.message_id)));
+    });
 
     // Supabase Realtime subscription for messages, reactions and typing state
     let typingTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -296,6 +303,14 @@ export function CommunityPage() {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` }, (payload) => {
         const updated = payload.new as Message;
         setMessages((prev) => prev.map((message) => message.id === updated.id ? updated : message));
+      })
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'message_hides', filter: `user_id=eq.${user.id}`,
+      }, (payload) => {
+        const hidden = payload.new as { message_id: string; conversation_id: string };
+        if (hidden.conversation_id === activeConversationId) {
+          setHiddenMessageIds((prev) => new Set([...prev, hidden.message_id]));
+        }
       })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         if (payload?.userId === user?.id) return;
@@ -686,9 +701,21 @@ export function CommunityPage() {
   const visibleConversations = useMemo(() => conversations.filter((conversation) => !hiddenConversationIds.has(conversation.id)), [conversations, hiddenConversationIds]);
 
   const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
+  const visibleMessages = useMemo(() => messages.filter((message) => !hiddenMessageIds.has(message.id)), [messages, hiddenMessageIds]);
+
+  const handleDeleteMessageForMe = async (message: Message) => {
+    if (!supabase || !user?.id || hiddenMessageIds.has(message.id)) return;
+    const { error: hideError } = await supabase.from('message_hides').insert({
+      message_id: message.id, conversation_id: message.conversation_id, user_id: user.id,
+    });
+    if (hideError) { setError(hideError.message); return; }
+    setHiddenMessageIds((prev) => new Set([...prev, message.id]));
+    setMessageActionId(null);
+  };
 
   const handleDeleteMessage = async (message: Message) => {
     if (!supabase || !user?.id || message.sender_id !== user.id || message.is_deleted) return;
+    if (!window.confirm('Delete this message for everyone?')) return;
     const deletedAt = new Date().toISOString();
     const { error: deleteError } = await supabase.from('messages').update({
       is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
@@ -1240,12 +1267,12 @@ export function CommunityPage() {
                   </CardHeader>
 
                   <CardContent className="min-h-0 flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAFAFA]">
-                    {messages.length === 0 ? (
+                    {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
                       </p>
                     ) : (
-                      messages.map((msg) => {
+                      visibleMessages.map((msg) => {
                         const isMine = msg.sender_id === user?.id;
                         return (
                           <div
@@ -1315,7 +1342,8 @@ export function CommunityPage() {
                               {!msg.is_deleted && <div className={`mt-2 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                 <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
                                 <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
-                                {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete</button>}
+                                <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
+                                {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete for everyone</button>}
                               </div>}
                               <p
                                 className={`mt-1 text-[10px] tabular-nums ${
