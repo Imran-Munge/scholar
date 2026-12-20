@@ -74,6 +74,7 @@ export function CommunityPage() {
   const [students, setStudents] = useState<Profile[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [hiddenConversationIds, setHiddenConversationIds] = useState<Set<string>>(() => new Set());
   const [activeConversationId, setActiveConversationId] = useState<string | null>(() => searchParams.get('conversation'));
   const [messages, setMessages] = useState<Message[]>([]);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
@@ -112,7 +113,7 @@ export function CommunityPage() {
     setLoading(true);
     setError(null);
     try {
-      const [commRes, postRes, commentRes, studRes, blockRes, convRes] = await Promise.all([
+      const [commRes, postRes, commentRes, studRes, blockRes, convRes, hiddenRes] = await Promise.all([
         supabase
           .from('communities')
           .select('*, colleges(*)')
@@ -138,6 +139,7 @@ export function CommunityPage() {
           )
           .or(`participant_one_id.eq.${user.id},participant_two_id.eq.${user.id}`)
           .order('last_message_at', { ascending: false }),
+        supabase.from('conversation_hides').select('conversation_id').eq('user_id', user.id),
       ]);
 
       if (commRes.error) throw commRes.error;
@@ -146,6 +148,7 @@ export function CommunityPage() {
       if (studRes.error) throw studRes.error;
       if (blockRes.error) throw blockRes.error;
       if (convRes.error) throw convRes.error;
+      if (hiddenRes.error) throw hiddenRes.error;
 
       setCommunities((commRes.data as Community[]) ?? []);
       setPosts((postRes.data as CommunityPost[]) ?? []);
@@ -161,6 +164,7 @@ export function CommunityPage() {
       setBlocks((blockRes.data as Block[]) ?? []);
       const convList = (convRes.data as Conversation[]) ?? [];
       setConversations(convList);
+      setHiddenConversationIds(new Set((hiddenRes.data ?? []).map((row) => row.conversation_id)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load community data');
     } finally {
@@ -184,14 +188,10 @@ export function CommunityPage() {
             (c.participant_two_id === user.id && c.participant_one_id === peerId),
         );
         if (existing) {
-          if (existing.participant_one_id === user.id) {
-            await supabase.from('conversations').update({ participant_one_hidden_at: null }).eq('id', existing.id);
-          } else {
-            await supabase.from('conversations').update({ participant_two_hidden_at: null }).eq('id', existing.id);
-          }
-          setConversations((prev) => prev.map((conversation) => conversation.id === existing.id
-            ? { ...conversation, participant_one_hidden_at: null, participant_two_hidden_at: null }
-            : conversation));
+          const { error: unhideError } = await supabase.from('conversation_hides')
+            .delete().eq('conversation_id', existing.id).eq('user_id', user.id);
+          if (unhideError) throw unhideError;
+          setHiddenConversationIds((prev) => new Set([...prev].filter((id) => id !== existing.id)));
           setActiveConversationId(existing.id);
           setTab('messages');
           setSearchParams({ tab: 'messages', conversation: existing.id }, { replace: true });
@@ -663,11 +663,7 @@ export function CommunityPage() {
     });
   }, [studentQuery, students]);
 
-  const visibleConversations = useMemo(() => conversations.filter((conversation) => (
-    conversation.participant_one_id === user?.id
-      ? !conversation.participant_one_hidden_at
-      : !conversation.participant_two_hidden_at
-  )), [conversations, user?.id]);
+  const visibleConversations = useMemo(() => conversations.filter((conversation) => !hiddenConversationIds.has(conversation.id)), [conversations, hiddenConversationIds]);
 
   const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
 
@@ -692,11 +688,11 @@ export function CommunityPage() {
   const handleDeleteChat = async () => {
     if (!supabase || !user?.id || !activeConversation) return;
     if (!window.confirm('Delete this chat from your inbox? The other person will still have their messages.')) return;
-    const hiddenField = activeConversation.participant_one_id === user.id ? 'participant_one_hidden_at' : 'participant_two_hidden_at';
-    const hiddenAt = new Date().toISOString();
-    const { error: hideError } = await supabase.from('conversations').update({ [hiddenField]: hiddenAt }).eq('id', activeConversation.id);
+    const { error: hideError } = await supabase.from('conversation_hides').upsert({
+      conversation_id: activeConversation.id, user_id: user.id,
+    }, { onConflict: 'conversation_id,user_id' });
     if (hideError) { setError(hideError.message); return; }
-    setConversations((prev) => prev.map((conversation) => conversation.id === activeConversation.id ? { ...conversation, [hiddenField]: hiddenAt } : conversation));
+    setHiddenConversationIds((prev) => new Set([...prev, activeConversation.id]));
     setChatMenuOpen(false);
     setActiveConversationId(null);
     setSearchParams({ tab: 'messages' }, { replace: true });
