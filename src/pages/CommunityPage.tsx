@@ -1312,7 +1312,7 @@ export function CommunityPage() {
                                   )}
                                 </div>
                               </div>}
-                              {!msg.is_deleted && <div className={`mt-2 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`}>
+                              {!msg.is_deleted && <div className={`mt-2 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                 <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
                                 <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
                                 {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete</button>}
