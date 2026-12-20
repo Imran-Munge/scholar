@@ -12,3 +12,6 @@ verify_jwt = true
 
 [functions.b2-delete-file]
 verify_jwt = true
+
+[functions.livekit-token]
+verify_jwt = false

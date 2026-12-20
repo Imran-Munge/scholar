@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { DirectCallManager } from '@/src/components/community/DirectCallManager';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { supabase } from '@/src/lib/supabase';
 import { formatDateTime, formatShortDate, getInitials, isSafeHttpUrl } from '@/src/lib/utils';
@@ -647,6 +648,14 @@ export function CommunityPage() {
 
   return (
     <div className="space-y-6">
+      {user?.id && (
+        <DirectCallManager
+          userId={user.id}
+          conversationId={activeConversation?.id || ''}
+          peerId={activeConversation ? (activeConversation.participant_one_id === user.id ? activeConversation.participant_two_id : activeConversation.participant_one_id) : ''}
+          peerName={activePeer?.name || 'Student'}
+        />
+      )}
       <PageHeader
         title="Community"
         description="Join official college WhatsApp groups, discuss in the feed, find peers, and chat 1-to-1."
