@@ -7,10 +7,12 @@ import {
   Ban,
   ExternalLink,
   Flag,
+  ImagePlus,
   MessageSquare,
   Plus,
   Search,
   Send,
+  Smile,
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -69,6 +71,9 @@ export function CommunityPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageInput, setMessageInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [messageReactions, setMessageReactions] = useState<Array<{ id: string; message_id: string; user_id: string; emoji: string }>>([]);
+  const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
 
   // Filters & drafts
   const [studentQuery, setStudentQuery] = useState('');
@@ -225,7 +230,7 @@ export function CommunityPage() {
         setMessages((data as Message[]) ?? []);
       });
 
-    // Supabase Realtime subscription for 1-to-1 messages
+    // Supabase Realtime subscription for messages and reactions
     const channel = supabase
       .channel(`messages:${activeConversationId}`)
       .on(
@@ -241,6 +246,19 @@ export function CommunityPage() {
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reactions' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const reaction = payload.new as { id: string; message_id: string; user_id: string; emoji: string };
+            setMessageReactions((prev) => prev.some((item) => item.id === reaction.id) ? prev : [...prev, reaction]);
+          } else if (payload.eventType === 'DELETE') {
+            const removed = payload.old as { id?: string };
+            if (removed.id) setMessageReactions((prev) => prev.filter((item) => item.id !== removed.id));
+          }
+        },
+      )
       .subscribe();
 
     return () => {
@@ -248,6 +266,100 @@ export function CommunityPage() {
       void supabase?.removeChannel(channel);
     };
   }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!supabase || messages.length === 0) {
+      setMessageReactions([]);
+      setAttachmentUrls({});
+      return;
+    }
+
+    let cancelled = false;
+    const ids = messages.map((message) => message.id);
+    void supabase
+      .from('message_reactions')
+      .select('id, message_id, user_id, emoji')
+      .in('message_id', ids)
+      .then(({ data, error: reactionError }) => {
+        if (cancelled) return;
+        if (reactionError) {
+          setError(reactionError.message);
+          return;
+        }
+        setMessageReactions((data as Array<{ id: string; message_id: string; user_id: string; emoji: string }>) ?? []);
+      });
+
+    const attachments = messages.filter((message) => message.attachment_path);
+    void Promise.all(attachments.map(async (message) => {
+      const { data, error: urlError } = await supabase.storage
+        .from('chat-media')
+        .createSignedUrl(message.attachment_path!, 3600);
+      if (urlError || !data?.signedUrl) return null;
+      return [message.id, data.signedUrl] as const;
+    })).then((entries) => {
+      if (cancelled) return;
+      setAttachmentUrls(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null)));
+    });
+
+    return () => { cancelled = true; };
+  }, [messages]);
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    if (!supabase || !user?.id) return;
+    const existing = messageReactions.find((reaction) =>
+      reaction.message_id === messageId && reaction.user_id === user.id && reaction.emoji === emoji
+    );
+    if (existing) {
+      const { error: deleteError } = await supabase.from('message_reactions').delete().eq('id', existing.id);
+      if (deleteError) setError(deleteError.message);
+      else setMessageReactions((prev) => prev.filter((reaction) => reaction.id !== existing.id));
+      return;
+    }
+    const { data, error: insertError } = await supabase
+      .from('message_reactions')
+      .insert({ message_id: messageId, user_id: user.id, emoji })
+      .select('id, message_id, user_id, emoji')
+      .single();
+    if (insertError) setError(insertError.message);
+    else if (data) setMessageReactions((prev) => [...prev, data]);
+  };
+
+  const handleSendImage = async (file: File) => {
+    if (!supabase || !user?.id || !activeConversationId) return;
+    if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
+      setError('Choose an image smaller than 8 MB.');
+      return;
+    }
+    setSendingMsg(true);
+    setError(null);
+    try {
+      const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
+      const path = `${activeConversationId}/${user.id}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('chat-media').upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      const { error: messageError } = await supabase.from('messages').insert({
+        conversation_id: activeConversationId,
+        sender_id: user.id,
+        content: file.name,
+        message_type: 'image',
+        attachment_path: path,
+        attachment_mime_type: file.type,
+        attachment_name: file.name,
+        attachment_size: file.size,
+      });
+      if (messageError) {
+        await supabase.storage.from('chat-media').remove([path]);
+        throw messageError;
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send image');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -871,7 +983,34 @@ export function CommunityPage() {
                                   : 'bg-white border border-neutral-200 text-neutral-950'
                               }`}
                             >
-                              <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                              {msg.message_type === 'image' && attachmentUrls[msg.id] ? (
+                                <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
+                                  <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
+                                  <span className="mt-1 block text-xs underline">{msg.attachment_name || 'Open image'}</span>
+                                </a>
+                              ) : (
+                                <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                              )}
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {Object.entries(messageReactions.filter((reaction) => reaction.message_id === msg.id).reduce<Record<string, { count: number; mine: boolean }>>((acc, reaction) => {
+                                  acc[reaction.emoji] ??= { count: 0, mine: false };
+                                  acc[reaction.emoji].count += 1;
+                                  if (reaction.user_id === user?.id) acc[reaction.emoji].mine = true;
+                                  return acc;
+                                }, {})).map(([emoji, summary]) => (
+                                  <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className={`rounded-full border px-2 py-0.5 text-xs ${summary.mine ? 'border-neutral-900 bg-neutral-200' : 'border-neutral-200 bg-white/80'}`} aria-label={`${emoji} reaction, ${summary.count} total`}>
+                                    {emoji} {summary.count}
+                                  </button>
+                                ))}
+                                <div className="group relative">
+                                  <button type="button" className="rounded-full px-1.5 py-0.5 text-xs opacity-60 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
+                                  <div className="absolute bottom-full left-0 z-20 hidden gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg group-hover:flex group-focus-within:flex">
+                                    {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
+                                      <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className="rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
                               <p
                                 className={`mt-1 text-[10px] tabular-nums ${
                                   isMine ? 'text-neutral-300' : 'text-neutral-400'
@@ -891,10 +1030,26 @@ export function CommunityPage() {
                     onSubmit={handleSendDirectMessage}
                     className="p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
                   >
+                    <div className="relative">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
+                        <Smile className="h-4 w-4" />
+                      </Button>
+                      {showEmojiPicker && (
+                        <div className="absolute bottom-full left-0 z-30 mb-2 grid w-56 grid-cols-8 gap-1 rounded-xl border border-neutral-200 bg-white p-2 shadow-xl">
+                          {['😀','😃','😄','😁','😆','😂','🤣','😊','😍','🥰','😘','😎','🥳','😭','😢','😮','🤔','🙏','👏','🙌','👍','👎','❤️','🔥','✨','💯','🎉','💪','🤝','💡','📚','🚀'].map((emoji) => (
+                            <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); }} className="rounded p-1 text-lg hover:bg-neutral-100" aria-label={`Insert ${emoji}`}>{emoji}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <label className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image">
+                      <ImagePlus className="h-4 w-4" />
+                      <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
+                    </label>
                     <Input
                       value={messageInput}
                       onChange={(e) => setMessageInput(e.target.value)}
-                      placeholder="Write a direct message..."
+                      placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
                     <Button type="submit" size="sm" disabled={sendingMsg || !messageInput.trim()}>
