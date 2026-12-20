@@ -444,6 +444,11 @@ export interface Message {
   attachment_mime_type?: string | null;
   attachment_name?: string | null;
   attachment_size?: number | null;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  reply_to_message_id?: string | null;
+  forwarded_from_message_id?: string | null;
   created_at: string;
 }
 

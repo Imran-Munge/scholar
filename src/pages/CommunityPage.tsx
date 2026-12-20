@@ -8,6 +8,10 @@ import {
   Ban,
   ExternalLink,
   Film,
+  Forward,
+  MoreVertical,
+  Reply,
+  Trash2,
   Flag,
   ImagePlus,
   MessageSquare,
@@ -70,8 +74,13 @@ export function CommunityPage() {
   const [students, setStudents] = useState<Profile[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [hiddenConversationIds, setHiddenConversationIds] = useState<Set<string>>(() => new Set());
   const [activeConversationId, setActiveConversationId] = useState<string | null>(() => searchParams.get('conversation'));
   const [messages, setMessages] = useState<Message[]>([]);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
+  const [messageActionId, setMessageActionId] = useState<string | null>(null);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [messageInput, setMessageInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -104,7 +113,7 @@ export function CommunityPage() {
     setLoading(true);
     setError(null);
     try {
-      const [commRes, postRes, commentRes, studRes, blockRes, convRes] = await Promise.all([
+      const [commRes, postRes, commentRes, studRes, blockRes, convRes, hiddenRes] = await Promise.all([
         supabase
           .from('communities')
           .select('*, colleges(*)')
@@ -130,6 +139,7 @@ export function CommunityPage() {
           )
           .or(`participant_one_id.eq.${user.id},participant_two_id.eq.${user.id}`)
           .order('last_message_at', { ascending: false }),
+        supabase.from('conversation_hides').select('conversation_id').eq('user_id', user.id),
       ]);
 
       if (commRes.error) throw commRes.error;
@@ -138,6 +148,7 @@ export function CommunityPage() {
       if (studRes.error) throw studRes.error;
       if (blockRes.error) throw blockRes.error;
       if (convRes.error) throw convRes.error;
+      if (hiddenRes.error) throw hiddenRes.error;
 
       setCommunities((commRes.data as Community[]) ?? []);
       setPosts((postRes.data as CommunityPost[]) ?? []);
@@ -153,6 +164,7 @@ export function CommunityPage() {
       setBlocks((blockRes.data as Block[]) ?? []);
       const convList = (convRes.data as Conversation[]) ?? [];
       setConversations(convList);
+      setHiddenConversationIds(new Set((hiddenRes.data ?? []).map((row) => row.conversation_id)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load community data');
     } finally {
@@ -176,6 +188,10 @@ export function CommunityPage() {
             (c.participant_two_id === user.id && c.participant_one_id === peerId),
         );
         if (existing) {
+          const { error: unhideError } = await supabase.from('conversation_hides')
+            .delete().eq('conversation_id', existing.id).eq('user_id', user.id);
+          if (unhideError) throw unhideError;
+          setHiddenConversationIds((prev) => new Set([...prev].filter((id) => id !== existing.id)));
           setActiveConversationId(existing.id);
           setTab('messages');
           setSearchParams({ tab: 'messages', conversation: existing.id }, { replace: true });
@@ -206,6 +222,25 @@ export function CommunityPage() {
     },
     [conversations, setSearchParams, user?.id],
   );
+
+  useEffect(() => {
+    if (!supabase || !user?.id) return;
+    const channel = supabase
+      .channel(`conversation-hides:${user.id}`)
+      .on('postgres_changes', {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'conversation_hides',
+        filter: `user_id=eq.${user.id}`,
+      }, (payload) => {
+        const removed = payload.old as { conversation_id?: string };
+        if (removed.conversation_id) {
+          setHiddenConversationIds((prev) => new Set([...prev].filter((id) => id !== removed.conversation_id)));
+        }
+      })
+      .subscribe();
+    return () => { void supabase?.removeChannel(channel); };
+  }, [user?.id]);
 
   useEffect(() => {
     const peerParam = searchParams.get('peer');
@@ -258,6 +293,10 @@ export function CommunityPage() {
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` }, (payload) => {
+        const updated = payload.new as Message;
+        setMessages((prev) => prev.map((message) => message.id === updated.id ? updated : message));
+      })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         if (payload?.userId === user?.id) return;
         setPeerTyping(payload?.typing === true);
@@ -362,7 +401,9 @@ export function CommunityPage() {
         attachment_url: gif.url,
         attachment_provider: 'klipy',
         attachment_slug: gif.slug,
+        reply_to_message_id: replyingTo?.id || null,
       });
+      setReplyingTo(null);
       if (messageError) throw messageError;
       setShowGifPicker(false);
       setGifQuery('');
@@ -481,11 +522,13 @@ export function CommunityPage() {
         attachment_mime_type: file.type,
         attachment_name: file.name,
         attachment_size: file.size,
+        reply_to_message_id: replyingTo?.id || null,
       });
       if (messageError) {
         await supabase.storage.from('chat-media').remove([path]);
         throw messageError;
       }
+      setReplyingTo(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send image');
     } finally {
@@ -612,9 +655,11 @@ export function CommunityPage() {
         conversation_id: activeConversationId,
         sender_id: user.id,
         content: text,
+        reply_to_message_id: replyingTo?.id || null,
       });
       if (sendErr) throw sendErr;
       setMessageInput('');
+      setReplyingTo(null);
       if (typingChannelRef.current && user?.id) {
         void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
       }
@@ -638,7 +683,80 @@ export function CommunityPage() {
     });
   }, [studentQuery, students]);
 
+  const visibleConversations = useMemo(() => conversations.filter((conversation) => !hiddenConversationIds.has(conversation.id)), [conversations, hiddenConversationIds]);
+
   const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
+
+  const handleDeleteMessage = async (message: Message) => {
+    if (!supabase || !user?.id || message.sender_id !== user.id || message.is_deleted) return;
+    const deletedAt = new Date().toISOString();
+    const { error: deleteError } = await supabase.from('messages').update({
+      is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
+      attachment_path: null, attachment_mime_type: null, attachment_name: null, attachment_size: null,
+      attachment_url: null, attachment_provider: null, attachment_slug: null,
+    }).eq('id', message.id).eq('sender_id', user.id).eq('is_deleted', false);
+    if (deleteError) { setError(deleteError.message); return; }
+    if (message.attachment_path) await supabase.storage.from('chat-media').remove([message.attachment_path]);
+    setMessages((prev) => prev.map((item) => item.id === message.id ? {
+      ...item, is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
+      attachment_path: null, attachment_mime_type: null, attachment_name: null, attachment_size: null,
+      attachment_url: null, attachment_provider: null, attachment_slug: null,
+    } : item));
+    setMessageActionId(null);
+  };
+
+  const handleDeleteChat = async () => {
+    if (!supabase || !user?.id || !activeConversation) return;
+    if (!window.confirm('Delete this chat from your inbox? The other person will still have their messages.')) return;
+    const { error: hideError } = await supabase.from('conversation_hides').insert({
+      conversation_id: activeConversation.id, user_id: user.id,
+    });
+    if (hideError) { setError(hideError.message); return; }
+    setHiddenConversationIds((prev) => new Set([...prev, activeConversation.id]));
+    setChatMenuOpen(false);
+    setActiveConversationId(null);
+    setSearchParams({ tab: 'messages' }, { replace: true });
+  };
+
+  const handleForwardMessage = async (targetConversationId: string) => {
+    if (!supabase || !user?.id || !forwardingMessage || forwardingMessage.is_deleted) return;
+    const source = forwardingMessage;
+    setSendingMsg(true);
+    setError(null);
+    try {
+      let attachmentPath: string | null = null;
+      let attachmentMimeType = source.attachment_mime_type || null;
+      let attachmentName = source.attachment_name || null;
+      let attachmentSize = source.attachment_size || null;
+      if (source.message_type === 'image' && source.attachment_path) {
+        const { data: blob, error: downloadError } = await supabase.storage.from('chat-media').download(source.attachment_path);
+        if (downloadError || !blob) throw downloadError || new Error('Unable to read the original image.');
+        attachmentMimeType = blob.type || attachmentMimeType || 'image/jpeg';
+        attachmentName = attachmentName || 'Forwarded image';
+        attachmentSize = blob.size;
+        const extension = attachmentName.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
+        attachmentPath = `${targetConversationId}/${user.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('chat-media').upload(attachmentPath, blob, { contentType: attachmentMimeType, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const { error: forwardError } = await supabase.from('messages').insert({
+        conversation_id: targetConversationId, sender_id: user.id, content: source.content,
+        message_type: source.message_type || 'text', attachment_path: attachmentPath,
+        attachment_mime_type: attachmentMimeType, attachment_name: attachmentName, attachment_size: attachmentSize,
+        attachment_url: source.message_type === 'gif' ? source.attachment_url : null,
+        attachment_provider: source.message_type === 'gif' ? source.attachment_provider : null,
+        attachment_slug: source.message_type === 'gif' ? source.attachment_slug : null,
+        forwarded_from_message_id: source.id,
+      });
+      if (forwardError) {
+        if (attachmentPath) await supabase.storage.from('chat-media').remove([attachmentPath]);
+        throw forwardError;
+      }
+      setForwardingMessage(null);
+      setMessageActionId(null);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to forward message'); }
+    finally { setSendingMsg(false); }
+  };
   const activePeer =
     activeConversation && user?.id
       ? activeConversation.participant_one_id === user.id
@@ -1025,13 +1143,13 @@ export function CommunityPage() {
                 <CardDescription>Private peer and mentor conversations</CardDescription>
               </CardHeader>
               <CardContent className="p-2 flex-1 overflow-y-auto">
-                {conversations.length === 0 ? (
+                {visibleConversations.length === 0 ? (
                   <p className="text-xs text-neutral-500 p-4 text-center">
                     No conversations yet. Select a peer in Students or Guidance to message them.
                   </p>
                 ) : (
                   <div className="space-y-1">
-                    {conversations.map((conv) => {
+                    {visibleConversations.map((conv) => {
                       const peer =
                         conv.participant_one_id === user?.id
                           ? conv.participant_two
@@ -1043,6 +1161,9 @@ export function CommunityPage() {
                           type="button"
                           onClick={() => {
                             setActiveConversationId(conv.id);
+                            setReplyingTo(null);
+                            setMessageActionId(null);
+                            setChatMenuOpen(false);
                             setSearchParams({ tab: "messages", conversation: conv.id }, { replace: true });
                           }}
                           className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
@@ -1088,6 +1209,8 @@ export function CommunityPage() {
                         setShowEmojiPicker(false);
                         setShowGifPicker(false);
                         setReactionPickerMessageId(null);
+                        setReplyingTo(null);
+                        setChatMenuOpen(false);
                       }}>
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
@@ -1107,6 +1230,13 @@ export function CommunityPage() {
                         </p>
                       </div>
                     </div>
+                    <div id="direct-chat-call-controls" className="ml-auto flex shrink-0 items-center gap-1" />
+                    <div className="relative shrink-0">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
+                      {chatMenuOpen && <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl">
+                        <button type="button" onClick={() => void handleDeleteChat()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
+                      </div>}
+                    </div>
                   </CardHeader>
 
                   <CardContent className="min-h-0 flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAFAFA]">
@@ -1120,11 +1250,11 @@ export function CommunityPage() {
                         return (
                           <div
                             key={msg.id}
-                            onContextMenu={(event) => { event.preventDefault(); setReactionPickerMessageId(msg.id); }}
-                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setReactionPickerMessageId(msg.id), 500); }}
+                            onContextMenu={(event) => { event.preventDefault(); setMessageActionId(msg.id); }}
+                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setMessageActionId(msg.id), 500); }}
                             onTouchEnd={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
                             onTouchMove={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
-                            className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                            className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
                               className={`max-w-[78%] rounded-xl px-3.5 py-2.5 text-sm shadow-xs ${
@@ -1133,7 +1263,19 @@ export function CommunityPage() {
                                   : 'bg-white border border-neutral-200 text-neutral-950'
                               }`}
                             >
-                              {msg.message_type === 'gif' && msg.attachment_url ? (
+                              {msg.is_deleted ? (
+                                <p className="italic text-neutral-400">This message was deleted</p>
+                              ) : (
+                                <>
+                                  {msg.reply_to_message_id && (() => {
+                                    const replied = messages.find((item) => item.id === msg.reply_to_message_id);
+                                    return <div className={`mb-2 rounded-lg border-l-2 px-2 py-1 text-xs ${isMine ? 'border-white/50 bg-white/10' : 'border-neutral-400 bg-neutral-100'}`}>
+                                      <p className="font-semibold">{replied?.sender_id === user?.id ? 'You' : activePeer?.name || 'Reply'}</p>
+                                      <p className="line-clamp-2">{!replied || replied.is_deleted ? 'This message was deleted' : replied.content || (replied.message_type === 'image' ? 'Photo' : 'Attachment')}</p>
+                                    </div>;
+                                  })()}
+                                  {msg.forwarded_from_message_id && <p className={`mb-1 text-[10px] italic ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Forwarded</p>}
+                                  {msg.message_type === 'gif' && msg.attachment_url ? (
                                 <div className="space-y-1">
                                   <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
                                   <p className={`text-[10px] ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Powered by KLIPY</p>
@@ -1146,7 +1288,9 @@ export function CommunityPage() {
                               ) : (
                                 <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                               )}
-                              <div className="mt-2 flex flex-wrap gap-1">
+                                </>
+                              )}
+                              {!msg.is_deleted && <div className="mt-2 flex flex-wrap gap-1">
                                 {Object.entries(messageReactions.filter((reaction) => reaction.message_id === msg.id).reduce<Record<string, { count: number; mine: boolean }>>((acc, reaction) => {
                                   acc[reaction.emoji] ??= { count: 0, mine: false };
                                   acc[reaction.emoji].count += 1;
@@ -1167,7 +1311,12 @@ export function CommunityPage() {
                                     </div>
                                   )}
                                 </div>
-                              </div>
+                              </div>}
+                              {!msg.is_deleted && <div className={`mt-2 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
+                                <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
+                                {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete</button>}
+                              </div>}
                               <p
                                 className={`mt-1 text-[10px] tabular-nums ${
                                   isMine ? 'text-neutral-300' : 'text-neutral-400'
@@ -1188,8 +1337,13 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="shrink-0 p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
+                    className="shrink-0 p-3 border-t border-neutral-200 bg-white flex flex-col gap-2"
                   >
+                    {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
+                      <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
+                      <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
+                    </div>}
+                    <div className="flex min-w-0 items-center gap-2">
                     <div className="relative">
                       <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-4 w-4" />
@@ -1246,12 +1400,29 @@ export function CommunityPage() {
                       <Send className="h-3.5 w-3.5" />
                       Send
                     </Button>
+                    </div>
                   </form>
                 </>
             </Card>}
           </div>
         </TabsContent>
       </Tabs>
+      <Dialog open={Boolean(forwardingMessage)} onOpenChange={(open) => { if (!open) setForwardingMessage(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Forward message</DialogTitle><DialogDescription>Choose a conversation to forward this message to.</DialogDescription></DialogHeader>
+          <div className="max-h-72 space-y-1 overflow-y-auto">
+            {visibleConversations.filter((conversation) => conversation.id !== activeConversationId).map((conversation) => {
+              const peer = conversation.participant_one_id === user?.id ? conversation.participant_two : conversation.participant_one;
+              return <button key={conversation.id} type="button" disabled={sendingMsg} onClick={() => void handleForwardMessage(conversation.id)} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-neutral-100 disabled:opacity-50">
+                <Avatar className="h-9 w-9"><AvatarImage src={peer?.avatar_url || undefined} /><AvatarFallback>{getInitials(peer?.name)}</AvatarFallback></Avatar>
+                <span className="truncate text-sm font-medium">{peer?.name || 'Student'}</span>
+              </button>;
+            })}
+            {visibleConversations.filter((conversation) => conversation.id !== activeConversationId).length === 0 && <p className="py-5 text-center text-xs text-neutral-500">No other chats available to forward to.</p>}
+          </div>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setForwardingMessage(null)}>Cancel</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
