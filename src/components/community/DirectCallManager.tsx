@@ -329,43 +329,46 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
 
   const incoming = activeCall?.callee_id === userId && activeCall.status === 'ringing';
   const outgoing = activeCall?.caller_id === userId && activeCall.status === 'ringing';
-  const inCall = activeCall?.status === 'active';
   const terminal = activeCall && ['ended', 'missed', 'rejected'].includes(activeCall.status);
 
   return (
     <div className="relative flex items-center gap-1">
-      {conversationId && peerId && <button type="button" onClick={() => void startCall('audio')} disabled={!conversationId || !peerId || Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
-        <Phone className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Voice</span>
-      </button>
-      <button type="button" onClick={() => void startCall('video')} disabled={!peerId || Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
-        <Video className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Video</span>
-      </button>
-      <div className="relative">
-        <button type="button" onClick={() => setHistoryOpen((open) => !open)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100" aria-label="Call history">
-          <Clock3 className="h-4 w-4" />
-        </button>
-        {historyOpen && (
-          <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-xl">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-semibold text-neutral-900">Recent calls</p>
-              <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Close call history"><X className="h-3.5 w-3.5" /></button>
-            </div>
-            {callHistory.length === 0 ? <p className="py-4 text-center text-xs text-neutral-500">No calls yet.</p> : (
-              <div className="space-y-2">
-                {callHistory.map((call) => (
-                  <div key={call.id} className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2 last:border-0">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-neutral-800">{call.call_type === 'video' ? 'Video call' : 'Voice call'} · {call.status}</p>
-                      <p className="text-[10px] text-neutral-500">{formatCallTime(call.created_at)}</p>
-                    </div>
-                    <span className="text-[10px] text-neutral-400">{call.caller_id === userId ? 'Outgoing' : 'Incoming'}</span>
+      {conversationId && peerId && (
+        <>
+          <button type="button" onClick={() => void startCall('audio')} disabled={Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
+            <Phone className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Voice</span>
+          </button>
+          <button type="button" onClick={() => void startCall('video')} disabled={Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
+            <Video className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Video</span>
+          </button>
+          <div className="relative">
+            <button type="button" onClick={() => setHistoryOpen((open) => !open)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100" aria-label="Call history">
+              <Clock3 className="h-4 w-4" />
+            </button>
+            {historyOpen && (
+              <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-xl">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-neutral-900">Recent calls</p>
+                  <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Close call history"><X className="h-3.5 w-3.5" /></button>
+                </div>
+                {callHistory.length === 0 ? <p className="py-4 text-center text-xs text-neutral-500">No calls yet.</p> : (
+                  <div className="space-y-2">
+                    {callHistory.map((call) => (
+                      <div key={call.id} className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2 last:border-0">
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-neutral-800">{call.call_type === 'video' ? 'Video call' : 'Voice call'} · {call.status}</p>
+                          <p className="text-[10px] text-neutral-500">{formatCallTime(call.created_at)}</p>
+                        </div>
+                        <span className="text-[10px] text-neutral-400">{call.caller_id === userId ? 'Outgoing' : 'Incoming'}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
-        )}
-      </div>}
+        </>
+      )}
 
       {activeCall && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm">
@@ -381,7 +384,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
             {incoming ? (
               <div className="space-y-4 px-6 py-10 text-center">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-neutral-100"><PhoneIncoming className="h-7 w-7 text-neutral-800" /></div>
-                <div><p className="text-base font-semibold text-neutral-950">{peerName} is calling</p><p className="mt-1 text-xs text-neutral-500">Incoming {activeCall.call_type} call</p></div>
+                <div><p className="text-base font-semibold text-neutral-950">{activePeerName} is calling</p><p className="mt-1 text-xs text-neutral-500">Incoming {activeCall.call_type} call</p></div>
                 <div className="flex justify-center gap-3">
                   <button type="button" onClick={() => void declineCall()} className="inline-flex items-center gap-2 rounded-full bg-neutral-100 px-5 py-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-200"><PhoneOff className="h-4 w-4" /> Decline</button>
                   <button type="button" onClick={() => void acceptCall()} className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white hover:bg-neutral-800"><Phone className="h-4 w-4" /> Accept</button>
@@ -390,7 +393,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
             ) : outgoing ? (
               <div className="space-y-4 px-6 py-10 text-center">
                 <div className="mx-auto flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-neutral-100"><Phone className="h-7 w-7 text-neutral-800" /></div>
-                <div><p className="text-base font-semibold text-neutral-950">Calling {peerName}…</p><p className="mt-1 text-xs text-neutral-500">Waiting for them to answer</p></div>
+                <div><p className="text-base font-semibold text-neutral-950">Calling {activePeerName}…</p><p className="mt-1 text-xs text-neutral-500">Waiting for them to answer</p></div>
                 <button type="button" onClick={() => void endCall()} className="inline-flex items-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white"><PhoneOff className="h-4 w-4" /> Cancel call</button>
               </div>
             ) : terminal ? (
@@ -408,7 +411,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
                 ) : (
                   <div className="flex flex-col items-center justify-center rounded-xl bg-neutral-50 py-12">
                     <div className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-semibold text-neutral-800">{activePeerName.slice(0, 1).toUpperCase()}</div>
-                    <p className="mt-4 text-sm font-semibold text-neutral-900">{peerName}</p>
+                    <p className="mt-4 text-sm font-semibold text-neutral-900">{activePeerName}</p>
                   </div>
                 )}
                 <div className="flex items-center justify-center gap-3">
