@@ -1197,7 +1197,7 @@ export function CommunityPage() {
         </TabsContent>
 
         {/* Native 1-to-1 Messaging ONLY (Supabase Realtime) */}
-        <TabsContent value="messages" className={activeConversation ? "min-h-0 flex-1 overflow-hidden" : undefined}>
+        <TabsContent value="messages" className={activeConversation ? "mt-0 min-h-0 flex-1 overflow-hidden" : undefined}>
           <div className={activeConversation ? "flex h-full min-h-0 flex-1 flex-col" : "w-full"}>
             {/* Chat list is shown on its own until a conversation is selected. */}
             {!activeConversation && <Card className="w-full flex flex-col">
@@ -1235,7 +1235,7 @@ export function CommunityPage() {
                               : 'hover:bg-neutral-100 text-neutral-900'
                           }`}
                         >
-                          <Avatar className="h-8 w-8">
+                          <Avatar className="h-7 w-7">
                             {peer?.avatar_url && (
                               <AvatarImage src={peer.avatar_url} alt={peer.name || 'Peer'} />
                             )}
@@ -1264,7 +1264,7 @@ export function CommunityPage() {
             {/* The selected conversation takes over the full screen. */}
             {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none">
                 <>
-                  <CardHeader className="shrink-0 py-3 px-3 sm:px-5 border-b border-neutral-200 flex flex-row items-center gap-3 space-y-0">
+                  <CardHeader className="shrink-0 py-1.5 px-2 border-b border-neutral-200 flex flex-row items-center gap-2 space-y-0">
                     <Button type="button" size="icon" variant="ghost" aria-label="Back to conversations"
                       onClick={() => {
                         setActiveConversationId(null);
@@ -1302,7 +1302,7 @@ export function CommunityPage() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-2 bg-white px-2 py-2 sm:px-3">
+                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-1 bg-white px-1 py-1">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1320,7 +1320,7 @@ export function CommunityPage() {
                             className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
-                              className={`w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words rounded-2xl px-3 py-2 text-sm ${
+                              className={`w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words rounded-xl px-2.5 py-1.5 text-[13px] ${
                                 isMine
                                   ? 'bg-neutral-900 text-white'
                                   : 'bg-white border border-neutral-200 text-neutral-950'
@@ -1353,7 +1353,7 @@ export function CommunityPage() {
                               )}
                                 </>
                               )}
-                              {!msg.is_deleted && <div className="mt-2 flex flex-wrap gap-1">
+                              {!msg.is_deleted && <div className="mt-1 flex flex-wrap gap-1">
                                 {Object.entries(messageReactions.filter((reaction) => reaction.message_id === msg.id).reduce<Record<string, { count: number; mine: boolean }>>((acc, reaction) => {
                                   acc[reaction.emoji] ??= { count: 0, mine: false };
                                   acc[reaction.emoji].count += 1;
@@ -1375,14 +1375,14 @@ export function CommunityPage() {
                                   )}
                                 </div>
                               </div>}
-                              {!msg.is_deleted && <div className={`mt-2 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                              {!msg.is_deleted && <div className={`mt-1 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                 <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
                                 <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
                                 <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
                                 {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete for everyone</button>}
                               </div>}
                               <p
-                                className={`mt-1 text-[10px] tabular-nums ${
+                                className={`mt-0.5 text-[10px] tabular-nums ${
                                   isMine ? 'text-neutral-300' : 'text-neutral-400'
                                 }`}
                               >
@@ -1401,13 +1401,13 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-100 bg-white px-1.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-2"
+                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-100 bg-white px-1 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
                   >
                     {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
                       <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
                       <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
-                    <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+                    <div className="flex min-w-0 items-center gap-0.5">
                     <div data-chat-popover className="relative shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-4 w-4" />
@@ -1460,7 +1460,7 @@ export function CommunityPage() {
                       )}
                     </div>
                     <Input
-                      className="h-11 min-w-0 flex-1 basis-0 rounded-xl px-3 text-base"
+                      className="h-9 min-w-0 flex-1 basis-0 rounded-lg px-2.5 text-sm"
                       value={messageInput}
                       onChange={(e) => {
                         const nextValue = e.target.value;
@@ -1476,7 +1476,7 @@ export function CommunityPage() {
                       placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
-                    <Button type="submit" size="sm" className="h-11 min-w-11 shrink-0 rounded-xl px-3" disabled={sendingMsg || !messageInput.trim()}>
+                    <Button type="submit" size="sm" className="h-9 min-w-9 shrink-0 rounded-lg px-2.5" disabled={sendingMsg || !messageInput.trim()}>
                       <Send className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Send</span>
                     </Button>
