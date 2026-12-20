@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   CameraOff,
@@ -35,6 +36,7 @@ type Props = {
   conversationId: string;
   peerId?: string;
   peerName?: string;
+  controlsTargetId?: string;
 };
 
 const LIVEKIT_CLIENT_URL = 'https://esm.sh/livekit-client@2.15.6';
@@ -53,7 +55,7 @@ function formatCallTime(value: string): string {
   }).format(new Date(value));
 }
 
-export function DirectCallManager({ userId, conversationId, peerId, peerName }: Props) {
+export function DirectCallManager({ userId, conversationId, peerId, peerName, controlsTargetId = 'direct-chat-call-controls' }: Props) {
   const [activeCall, setActiveCall] = useState<CallSession | null>(null);
   const [callHistory, setCallHistory] = useState<CallSession[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -64,6 +66,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [resolvedPeerName, setResolvedPeerName] = useState<string | null>(null);
+  const [controlsTarget, setControlsTarget] = useState<HTMLElement | null>(null);
   const roomRef = useRef<any>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +76,10 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   activeCallRef.current = activeCall;
   const conversationIdRef = useRef(conversationId);
   conversationIdRef.current = conversationId;
+
+  useEffect(() => {
+    setControlsTarget(document.getElementById(controlsTargetId));
+  }, [controlsTargetId, conversationId]);
 
   const refreshHistory = useCallback(async () => {
     if (!supabase || !conversationId) { setCallHistory([]); return; }
@@ -348,7 +355,9 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   const terminal = activeCall && ['ended', 'missed', 'rejected'].includes(activeCall.status);
 
   return (
-    <div className="relative flex items-center gap-1">
+    <>
+      {controlsTarget && createPortal(
+        <div className="flex items-center gap-1">
       {conversationId && peerId && (
         <>
           <button type="button" onClick={() => void startCall('audio')} disabled={Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
@@ -384,6 +393,8 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
             )}
           </div>
         </>
+        </div>,
+        controlsTarget,
       )}
 
       {activeCall && (
@@ -444,6 +455,6 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
