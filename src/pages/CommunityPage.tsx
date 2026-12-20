@@ -1127,7 +1127,7 @@ export function CommunityPage() {
                 <CardDescription>Private peer and mentor conversations</CardDescription>
               </CardHeader>
               <CardContent className="p-2 flex-1 overflow-y-auto">
-                {conversations.length === 0 ? (
+                {visibleConversations.length === 0 ? (
                   <p className="text-xs text-neutral-500 p-4 text-center">
                     No conversations yet. Select a peer in Students or Guidance to message them.
                   </p>
