@@ -268,7 +268,8 @@ export function CommunityPage() {
   }, [activeConversationId]);
 
   useEffect(() => {
-    if (!supabase || messages.length === 0) {
+    const client = supabase;
+    if (!client || messages.length === 0) {
       setMessageReactions([]);
       setAttachmentUrls({});
       return;
@@ -276,7 +277,7 @@ export function CommunityPage() {
 
     let cancelled = false;
     const ids = messages.map((message) => message.id);
-    void supabase
+    void client
       .from('message_reactions')
       .select('id, message_id, user_id, emoji')
       .in('message_id', ids)
@@ -291,7 +292,7 @@ export function CommunityPage() {
 
     const attachments = messages.filter((message) => message.attachment_path);
     void Promise.all(attachments.map(async (message) => {
-      const { data, error: urlError } = await supabase.storage
+      const { data, error: urlError } = await client.storage
         .from('chat-media')
         .createSignedUrl(message.attachment_path!, 3600);
       if (urlError || !data?.signedUrl) return null;
