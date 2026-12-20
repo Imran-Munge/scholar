@@ -32,3 +32,18 @@ declare const Deno: {
   };
   serve(handler: (request: Request) => Response | Promise<Response>): void;
 };
+
+
+declare module 'npm:livekit-server-sdk@2.20.1' {
+  export class AccessToken {
+    constructor(apiKey: string, apiSecret: string, options: { identity: string; ttl?: string | number });
+    addGrant(grant: {
+      roomJoin?: boolean;
+      room?: string;
+      canPublish?: boolean;
+      canSubscribe?: boolean;
+      canPublishData?: boolean;
+    }): void;
+    toJwt(): Promise<string>;
+  }
+}
