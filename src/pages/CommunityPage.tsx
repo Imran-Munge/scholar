@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { DirectCallManager } from '@/src/components/community/DirectCallManager';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { supabase } from '@/src/lib/supabase';
 import { formatDateTime, formatShortDate, getInitials, isSafeHttpUrl } from '@/src/lib/utils';
