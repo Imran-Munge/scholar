@@ -436,8 +436,11 @@ export interface Message {
   sender_id: string;
   content: string;
   is_read: boolean;
-  message_type?: 'text' | 'image';
+  message_type?: 'text' | 'image' | 'gif';
   attachment_path?: string | null;
+  attachment_url?: string | null;
+  attachment_provider?: 'klipy' | null;
+  attachment_slug?: string | null;
   attachment_mime_type?: string | null;
   attachment_name?: string | null;
   attachment_size?: number | null;
