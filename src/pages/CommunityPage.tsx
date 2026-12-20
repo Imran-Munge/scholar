@@ -718,14 +718,14 @@ export function CommunityPage() {
     if (!window.confirm('Delete this message for everyone?')) return;
     const deletedAt = new Date().toISOString();
     const { error: deleteError } = await supabase.from('messages').update({
-      is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
+      is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: 'This message was deleted', message_type: 'text',
       attachment_path: null, attachment_mime_type: null, attachment_name: null, attachment_size: null,
       attachment_url: null, attachment_provider: null, attachment_slug: null,
     }).eq('id', message.id).eq('sender_id', user.id).eq('is_deleted', false);
     if (deleteError) { setError(deleteError.message); return; }
     if (message.attachment_path) await supabase.storage.from('chat-media').remove([message.attachment_path]);
     setMessages((prev) => prev.map((item) => item.id === message.id ? {
-      ...item, is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
+      ...item, is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: 'This message was deleted', message_type: 'text',
       attachment_path: null, attachment_mime_type: null, attachment_name: null, attachment_size: null,
       attachment_url: null, attachment_provider: null, attachment_slug: null,
     } : item));
