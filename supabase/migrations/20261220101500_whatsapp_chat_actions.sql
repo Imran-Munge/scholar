@@ -1,9 +1,62 @@
 -- WhatsApp-style chat actions: per-user chat hiding, message tombstones, replies and forwards.
 -- Additive only: existing messages and conversations remain intact.
 
-alter table public.conversations
-  add column if not exists participant_one_hidden_at timestamptz,
-  add column if not exists participant_two_hidden_at timestamptz;
+create table if not exists public.conversation_hides (
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  hidden_at timestamptz not null default now(),
+  primary key (conversation_id, user_id)
+);
+
+alter table public.conversation_hides enable row level security;
+revoke all on public.conversation_hides from anon, authenticated;
+grant select, insert, delete on public.conversation_hides to authenticated;
+
+drop policy if exists "Users read own hidden conversations" on public.conversation_hides;
+create policy "Users read own hidden conversations"
+  on public.conversation_hides for select to authenticated
+  using (user_id = (select public.current_profile_id()));
+
+drop policy if exists "Users hide own conversations" on public.conversation_hides;
+create policy "Users hide own conversations"
+  on public.conversation_hides for insert to authenticated
+  with check (
+    user_id = (select public.current_profile_id())
+    and exists (
+      select 1 from public.conversations c
+      where c.id = conversation_id
+        and (c.participant_one_id = (select public.current_profile_id())
+          or c.participant_two_id = (select public.current_profile_id()))
+    )
+  );
+
+drop policy if exists "Users unhide own conversations" on public.conversation_hides;
+create policy "Users unhide own conversations"
+  on public.conversation_hides for delete to authenticated
+  using (user_id = (select public.current_profile_id()));
+
+-- A new message brings a locally hidden conversation back into both inboxes.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create or replace function private.unhide_conversation_after_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  delete from public.conversation_hides
+  where conversation_id = new.conversation_id;
+  return new;
+end;
+$function$;
+
+revoke all on function private.unhide_conversation_after_message() from public, anon, authenticated;
+drop trigger if exists trg_unhide_conversation_after_message on public.messages;
+create trigger trg_unhide_conversation_after_message
+  after insert on public.messages
+  for each row execute function private.unhide_conversation_after_message();
 
 alter table public.messages
   add column if not exists is_deleted boolean not null default false,
@@ -86,13 +139,3 @@ grant update (
   attachment_url, attachment_provider, attachment_slug
 ) on public.messages to authenticated;
 
-drop policy if exists "Participants hide own conversations" on public.conversations;
-create policy "Participants hide own conversations"
-  on public.conversations for update to authenticated
-  using (participant_one_id = (select public.current_profile_id())
-    or participant_two_id = (select public.current_profile_id()))
-  with check (participant_one_id = (select public.current_profile_id())
-    or participant_two_id = (select public.current_profile_id()));
-
-grant update (participant_one_hidden_at, participant_two_hidden_at)
-  on public.conversations to authenticated;
