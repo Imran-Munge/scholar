@@ -1133,7 +1133,7 @@ export function CommunityPage() {
                   </p>
                 ) : (
                   <div className="space-y-1">
-                    {conversations.map((conv) => {
+                    {visibleConversations.map((conv) => {
                       const peer =
                         conv.participant_one_id === user?.id
                           ? conv.participant_two
@@ -1209,6 +1209,13 @@ export function CommunityPage() {
                         </p>
                       </div>
                     </div>
+                    <div id="direct-chat-call-controls" className="ml-auto flex shrink-0 items-center gap-1" />
+                    <div className="relative shrink-0">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
+                      {chatMenuOpen && <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl">
+                        <button type="button" onClick={() => void handleDeleteChat()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
+                      </div>}
+                    </div>
                   </CardHeader>
 
                   <CardContent className="min-h-0 flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAFAFA]">
@@ -1222,11 +1229,11 @@ export function CommunityPage() {
                         return (
                           <div
                             key={msg.id}
-                            onContextMenu={(event) => { event.preventDefault(); setReactionPickerMessageId(msg.id); }}
-                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setReactionPickerMessageId(msg.id), 500); }}
+                            onContextMenu={(event) => { event.preventDefault(); setMessageActionId(msg.id); }}
+                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setMessageActionId(msg.id), 500); }}
                             onTouchEnd={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
                             onTouchMove={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
-                            className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                            className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
                               className={`max-w-[78%] rounded-xl px-3.5 py-2.5 text-sm shadow-xs ${
@@ -1235,7 +1242,19 @@ export function CommunityPage() {
                                   : 'bg-white border border-neutral-200 text-neutral-950'
                               }`}
                             >
-                              {msg.message_type === 'gif' && msg.attachment_url ? (
+                              {msg.is_deleted ? (
+                                <p className="italic text-neutral-400">This message was deleted</p>
+                              ) : (
+                                <>
+                                  {msg.reply_to_message_id && (() => {
+                                    const replied = messages.find((item) => item.id === msg.reply_to_message_id);
+                                    return <div className={`mb-2 rounded-lg border-l-2 px-2 py-1 text-xs ${isMine ? 'border-white/50 bg-white/10' : 'border-neutral-400 bg-neutral-100'}`}>
+                                      <p className="font-semibold">{replied?.sender_id === user?.id ? 'You' : activePeer?.name || 'Reply'}</p>
+                                      <p className="line-clamp-2">{!replied || replied.is_deleted ? 'This message was deleted' : replied.content || (replied.message_type === 'image' ? 'Photo' : 'Attachment')}</p>
+                                    </div>;
+                                  })()}
+                                  {msg.forwarded_from_message_id && <p className={`mb-1 text-[10px] italic ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Forwarded</p>}
+                                  {msg.message_type === 'gif' && msg.attachment_url ? (
                                 <div className="space-y-1">
                                   <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
                                   <p className={`text-[10px] ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Powered by KLIPY</p>
@@ -1248,7 +1267,9 @@ export function CommunityPage() {
                               ) : (
                                 <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                               )}
-                              <div className="mt-2 flex flex-wrap gap-1">
+                                </>
+                              )}
+                              {!msg.is_deleted && <div className="mt-2 flex flex-wrap gap-1">
                                 {Object.entries(messageReactions.filter((reaction) => reaction.message_id === msg.id).reduce<Record<string, { count: number; mine: boolean }>>((acc, reaction) => {
                                   acc[reaction.emoji] ??= { count: 0, mine: false };
                                   acc[reaction.emoji].count += 1;
@@ -1269,7 +1290,12 @@ export function CommunityPage() {
                                     </div>
                                   )}
                                 </div>
-                              </div>
+                              </div>}
+                              {!msg.is_deleted && <div className={`mt-2 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`}>
+                                <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
+                                <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
+                                {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete</button>}
+                              </div>}
                               <p
                                 className={`mt-1 text-[10px] tabular-nums ${
                                   isMine ? 'text-neutral-300' : 'text-neutral-400'
@@ -1290,8 +1316,13 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="shrink-0 p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
+                    className="shrink-0 p-3 border-t border-neutral-200 bg-white flex flex-col gap-2"
                   >
+                    {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
+                      <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
+                      <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
+                    </div>}
+                    <div className="flex min-w-0 items-center gap-2">
                     <div className="relative">
                       <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-4 w-4" />
@@ -1348,12 +1379,29 @@ export function CommunityPage() {
                       <Send className="h-3.5 w-3.5" />
                       Send
                     </Button>
+                    </div>
                   </form>
                 </>
             </Card>}
           </div>
         </TabsContent>
       </Tabs>
+      <Dialog open={Boolean(forwardingMessage)} onOpenChange={(open) => { if (!open) setForwardingMessage(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Forward message</DialogTitle><DialogDescription>Choose a conversation to forward this message to.</DialogDescription></DialogHeader>
+          <div className="max-h-72 space-y-1 overflow-y-auto">
+            {visibleConversations.filter((conversation) => conversation.id !== activeConversationId).map((conversation) => {
+              const peer = conversation.participant_one_id === user?.id ? conversation.participant_two : conversation.participant_one;
+              return <button key={conversation.id} type="button" disabled={sendingMsg} onClick={() => void handleForwardMessage(conversation.id)} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-neutral-100 disabled:opacity-50">
+                <Avatar className="h-9 w-9"><AvatarImage src={peer?.avatar_url || undefined} /><AvatarFallback>{getInitials(peer?.name)}</AvatarFallback></Avatar>
+                <span className="truncate text-sm font-medium">{peer?.name || 'Student'}</span>
+              </button>;
+            })}
+            {visibleConversations.filter((conversation) => conversation.id !== activeConversationId).length === 0 && <p className="py-5 text-center text-xs text-neutral-500">No other chats available to forward to.</p>}
+          </div>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setForwardingMessage(null)}>Cancel</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
