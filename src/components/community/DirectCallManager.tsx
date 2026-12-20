@@ -393,6 +393,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName, co
             )}
           </div>
         </>
+      )}
         </div>,
         controlsTarget,
       )}
