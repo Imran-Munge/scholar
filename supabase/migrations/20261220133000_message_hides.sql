@@ -28,8 +28,8 @@ create policy "Users hide own messages"
       select 1
       from public.messages m
       join public.conversations c on c.id = m.conversation_id
-      where m.id = message_id
-        and m.conversation_id = conversation_id
+      where m.id = message_hides.message_id
+        and m.conversation_id = message_hides.conversation_id
         and (c.participant_one_id = (select public.current_profile_id())
           or c.participant_two_id = (select public.current_profile_id()))
     )
