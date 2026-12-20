@@ -80,6 +80,10 @@ export function CommunityPage() {
   const [gifError, setGifError] = useState<string | null>(null);
   const [messageReactions, setMessageReactions] = useState<Array<{ id: string; message_id: string; user_id: string; emoji: string }>>([]);
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
+  const [peerTyping, setPeerTyping] = useState(false);
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState<string | null>(null);
+  const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Filters & drafts
   const [studentQuery, setStudentQuery] = useState('');
@@ -236,7 +240,8 @@ export function CommunityPage() {
         setMessages((data as Message[]) ?? []);
       });
 
-    // Supabase Realtime subscription for messages and reactions
+    // Supabase Realtime subscription for messages, reactions and typing state
+    let typingTimeout: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel(`messages:${activeConversationId}`)
       .on(
@@ -252,6 +257,14 @@ export function CommunityPage() {
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (payload?.userId === user?.id) return;
+        setPeerTyping(payload?.typing === true);
+        if (typingTimeout) clearTimeout(typingTimeout);
+        if (payload?.typing === true) {
+          typingTimeout = setTimeout(() => setPeerTyping(false), 1800);
+        }
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'message_reactions' },
@@ -266,12 +279,16 @@ export function CommunityPage() {
         },
       )
       .subscribe();
+    typingChannelRef.current = channel;
 
     return () => {
       cancelled = true;
+      if (typingTimeout) clearTimeout(typingTimeout);
+      typingChannelRef.current = null;
+      setPeerTyping(false);
       void supabase?.removeChannel(channel);
     };
-  }, [activeConversationId]);
+  }, [activeConversationId, user?.id]);
 
   useEffect(() => {
     const client = supabase;
@@ -597,6 +614,9 @@ export function CommunityPage() {
       });
       if (sendErr) throw sendErr;
       setMessageInput('');
+      if (typingChannelRef.current && user?.id) {
+        void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send message');
     } finally {
@@ -1088,6 +1108,10 @@ export function CommunityPage() {
                         return (
                           <div
                             key={msg.id}
+                            onContextMenu={(event) => { event.preventDefault(); setReactionPickerMessageId(msg.id); }}
+                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setReactionPickerMessageId(msg.id), 500); }}
+                            onTouchEnd={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
+                            onTouchMove={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
                             className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
@@ -1121,13 +1145,15 @@ export function CommunityPage() {
                                     {emoji} {summary.count}
                                   </button>
                                 ))}
-                                <div className="group relative">
-                                  <button type="button" className="rounded-full px-1.5 py-0.5 text-xs opacity-60 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
-                                  <div className="absolute bottom-full left-0 z-20 hidden gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg group-hover:flex group-focus-within:flex">
-                                    {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
-                                      <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className="rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
-                                    ))}
-                                  </div>
+                                <div className="relative">
+                                  <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="rounded-full px-1.5 py-0.5 text-xs opacity-60 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
+                                  {reactionPickerMessageId === msg.id && (
+                                    <div className="absolute bottom-full left-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg">
+                                      {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
+                                        <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                               <p
@@ -1141,6 +1167,9 @@ export function CommunityPage() {
                           </div>
                         );
                       })
+                    )}
+                    {peerTyping && (
+                      <p className="px-2 text-xs text-neutral-500" aria-live="polite">{activePeer?.name || 'Peer'} is typing…</p>
                     )}
                     <div ref={messagesEndRef} />
                   </CardContent>
@@ -1187,7 +1216,17 @@ export function CommunityPage() {
                     </div>
                     <Input
                       value={messageInput}
-                      onChange={(e) => setMessageInput(e.target.value)}
+                      onChange={(e) => {
+                        const nextValue = e.target.value;
+                        setMessageInput(nextValue);
+                        if (typingChannelRef.current && user?.id) {
+                          void typingChannelRef.current.send({
+                            type: 'broadcast',
+                            event: 'typing',
+                            payload: { userId: user.id, typing: Boolean(nextValue.trim()) },
+                          });
+                        }
+                      }}
                       placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
