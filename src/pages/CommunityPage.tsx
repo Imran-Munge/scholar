@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { DirectCallManager } from '@/src/components/community/DirectCallManager';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { supabase } from '@/src/lib/supabase';
 import { formatDateTime, formatShortDate, getInitials, isSafeHttpUrl } from '@/src/lib/utils';
@@ -1095,6 +1096,14 @@ export function CommunityPage() {
                         </p>
                       </div>
                     </div>
+                    {user?.id && activeConversation && activePeer && (
+                      <DirectCallManager
+                        userId={user.id}
+                        conversationId={activeConversation.id}
+                        peerId={activeConversation.participant_one_id === user.id ? activeConversation.participant_two_id : activeConversation.participant_one_id}
+                        peerName={activePeer.name || 'Student'}
+                      />
+                    )}
                   </CardHeader>
 
                   <CardContent className="flex-1 p-4 overflow-y-auto max-h-[380px] space-y-3 bg-[#FAFAFA]">
