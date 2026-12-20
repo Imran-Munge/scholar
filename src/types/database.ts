@@ -430,6 +430,13 @@ export interface Conversation {
   participant_two?: Pick<Profile, 'id' | 'name' | 'username' | 'role' | 'avatar_url'> | null;
 }
 
+export interface MessageHide {
+  message_id: string;
+  conversation_id: string;
+  user_id: string;
+  hidden_at: string;
+}
+
 export interface Message {
   id: string;
   conversation_id: string;
