@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
+  ArrowLeft,
   Ban,
   ExternalLink,
   Film,
@@ -69,7 +70,7 @@ export function CommunityPage() {
   const [students, setStudents] = useState<Profile[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(() => searchParams.get('conversation'));
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageInput, setMessageInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
@@ -152,15 +153,12 @@ export function CommunityPage() {
       setBlocks((blockRes.data as Block[]) ?? []);
       const convList = (convRes.data as Conversation[]) ?? [];
       setConversations(convList);
-      if (convList.length > 0 && !activeConversationId) {
-        setActiveConversationId(convList[0].id);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load community data');
     } finally {
       setLoading(false);
     }
-  }, [activeConversationId, user?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadCommunityData();
@@ -180,6 +178,7 @@ export function CommunityPage() {
         if (existing) {
           setActiveConversationId(existing.id);
           setTab('messages');
+          setSearchParams({ tab: 'messages', conversation: existing.id }, { replace: true });
           return;
         }
 
@@ -200,11 +199,12 @@ export function CommunityPage() {
         setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)]);
         setActiveConversationId(conv.id);
         setTab('messages');
+        setSearchParams({ tab: 'messages', conversation: conv.id }, { replace: true });
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to start 1-to-1 conversation');
       }
     },
-    [conversations, user?.id],
+    [conversations, setSearchParams, user?.id],
   );
 
   useEffect(() => {
@@ -215,7 +215,7 @@ export function CommunityPage() {
     }
     if (peerParam && user?.id && !loading) {
       void openOrCreateDirectConversation(peerParam);
-      setSearchParams({ tab: 'messages' }, { replace: true });
+      // The peer conversation callback updates the URL once it has resolved.
     }
   }, [loading, openOrCreateDirectConversation, searchParams, setSearchParams, user?.id]);
 
@@ -647,7 +647,7 @@ export function CommunityPage() {
       : null;
 
   return (
-    <div className="space-y-6">
+    <div className={activeConversation ? "flex h-[100dvh] min-h-0 flex-col bg-white" : "space-y-6"}>
       {user?.id && (
         <DirectCallManager
           userId={user.id}
@@ -656,7 +656,7 @@ export function CommunityPage() {
           peerName={activePeer?.name || 'Student'}
         />
       )}
-      <PageHeader
+      {!activeConversation && <PageHeader
         title="Community"
         description="Join official college WhatsApp groups, discuss in the feed, find peers, and chat 1-to-1."
         action={
@@ -789,7 +789,7 @@ export function CommunityPage() {
             )}
           </div>
         }
-      />
+      />}
 
       {error && <NoticeBanner tone="error" message={error} />}
 
@@ -801,12 +801,12 @@ export function CommunityPage() {
           setSearchParams({ tab: next }, { replace: true });
         }}
       >
-        <TabsList>
+        {!activeConversation && <TabsList>
           <TabsTrigger value="communities">College Communities</TabsTrigger>
           <TabsTrigger value="feed">Feed</TabsTrigger>
           <TabsTrigger value="students">Students</TabsTrigger>
           <TabsTrigger value="messages">Messages</TabsTrigger>
-        </TabsList>
+        </TabsList>}
 
         {/* College Communities (External WhatsApp links managed by admins) */}
         <TabsContent value="communities">
@@ -1017,9 +1017,9 @@ export function CommunityPage() {
 
         {/* Native 1-to-1 Messaging ONLY (Supabase Realtime) */}
         <TabsContent value="messages">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[520px]">
-            {/* Conversations List */}
-            <Card className="lg:col-span-1 flex flex-col">
+          <div className={activeConversation ? "flex h-full min-h-0 flex-1 flex-col" : "w-full"}>
+            {/* Chat list is shown on its own until a conversation is selected. */}
+            {!activeConversation && <Card className="w-full flex flex-col">
               <CardHeader className="pb-3 border-b border-neutral-100">
                 <CardTitle className="text-sm">Direct Messages (1-to-1)</CardTitle>
                 <CardDescription>Private peer and mentor conversations</CardDescription>
@@ -1041,7 +1041,10 @@ export function CommunityPage() {
                         <button
                           key={conv.id}
                           type="button"
-                          onClick={() => setActiveConversationId(conv.id)}
+                          onClick={() => {
+                            setActiveConversationId(conv.id);
+                            setSearchParams({ tab: "messages", conversation: conv.id }, { replace: true });
+                          }}
                           className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-neutral-900 text-white'
@@ -1072,23 +1075,23 @@ export function CommunityPage() {
                   </div>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
 
-            {/* Message Thread */}
-            <Card className="lg:col-span-2 flex flex-col">
-              {!activeConversation ? (
-                <div className="flex-1 flex items-center justify-center p-8 text-center">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-neutral-950">Select a conversation</p>
-                    <p className="text-xs text-neutral-500">
-                      Choose a 1-to-1 thread on the left or message a peer from the Students tab.
-                    </p>
-                  </div>
-                </div>
-              ) : (
+            {/* The selected conversation takes over the full screen. */}
+            {activeConversation && <Card className="flex h-full min-h-0 flex-1 flex-col rounded-none border-0 shadow-none">
                 <>
-                  <CardHeader className="py-3.5 px-5 border-b border-neutral-200 flex flex-row items-center justify-between space-y-0">
-                    <div className="flex items-center gap-3">
+                  <CardHeader className="shrink-0 py-3 px-3 sm:px-5 border-b border-neutral-200 flex flex-row items-center gap-3 space-y-0">
+                    <Button type="button" size="icon" variant="ghost" aria-label="Back to conversations"
+                      onClick={() => {
+                        setActiveConversationId(null);
+                        setSearchParams({ tab: "messages" }, { replace: true });
+                        setShowEmojiPicker(false);
+                        setShowGifPicker(false);
+                        setReactionPickerMessageId(null);
+                      }}>
+                      <ArrowLeft className="h-5 w-5" />
+                    </Button>
+                    <div className="flex min-w-0 items-center gap-3">
                       <Avatar className="h-8 w-8">
                         {activePeer?.avatar_url && (
                           <AvatarImage src={activePeer.avatar_url} alt={activePeer.name} />
@@ -1106,7 +1109,7 @@ export function CommunityPage() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="flex-1 p-4 overflow-y-auto max-h-[380px] space-y-3 bg-[#FAFAFA]">
+                  <CardContent className="min-h-0 flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAFAFA]">
                     {messages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1185,7 +1188,7 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
+                    className="shrink-0 p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
                   >
                     <div className="relative">
                       <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
@@ -1245,8 +1248,7 @@ export function CommunityPage() {
                     </Button>
                   </form>
                 </>
-              )}
-            </Card>
+            </Card>}
           </div>
         </TabsContent>
       </Tabs>
