@@ -360,11 +360,11 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName, co
         <div className="flex items-center gap-1">
       {conversationId && peerId && (
         <>
-          <button type="button" onClick={() => void startCall('audio')} disabled={Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
-            <Phone className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Voice</span>
+          <button type="button" onClick={() => void startCall('audio')} disabled={Boolean(activeCall)} className="inline-flex h-10 w-10 items-center justify-center rounded-full border-0 px-0 text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
+            <Phone className="h-5 w-5" />
           </button>
-          <button type="button" onClick={() => void startCall('video')} disabled={Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
-            <Video className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Video</span>
+          <button type="button" onClick={() => void startCall('video')} disabled={Boolean(activeCall)} className="inline-flex h-10 w-10 items-center justify-center rounded-full border-0 px-0 text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
+            <Video className="h-5 w-5" />
           </button>
           <div className="relative">
             <button type="button" onClick={() => setHistoryOpen((open) => !open)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100" aria-label="Call history">
