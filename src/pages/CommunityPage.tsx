@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   Ban,
   ExternalLink,
+  Film,
   Flag,
   ImagePlus,
   MessageSquare,
@@ -72,6 +73,11 @@ export function CommunityPage() {
   const [messageInput, setMessageInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [gifQuery, setGifQuery] = useState('');
+  const [gifResults, setGifResults] = useState<Array<{ slug: string; title: string; url: string }>>([]);
+  const [gifLoading, setGifLoading] = useState(false);
+  const [gifError, setGifError] = useState<string | null>(null);
   const [messageReactions, setMessageReactions] = useState<Array<{ id: string; message_id: string; user_id: string; emoji: string }>>([]);
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
 
@@ -324,6 +330,113 @@ export function CommunityPage() {
     if (insertError) setError(insertError.message);
     else if (data) setMessageReactions((prev) => [...prev, data]);
   };
+
+  const handleSendGif = async (gif: { slug: string; title: string; url: string }) => {
+    if (!supabase || !user?.id || !activeConversationId) return;
+    setSendingMsg(true);
+    setError(null);
+    try {
+      const { error: messageError } = await supabase.from('messages').insert({
+        conversation_id: activeConversationId,
+        sender_id: user.id,
+        content: gif.title || 'GIF',
+        message_type: 'gif',
+        attachment_url: gif.url,
+        attachment_provider: 'klipy',
+        attachment_slug: gif.slug,
+      });
+      if (messageError) throw messageError;
+      setShowGifPicker(false);
+      setGifQuery('');
+      setGifResults([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send GIF');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!showGifPicker) return;
+    const appKey = import.meta.env.VITE_KLIPY_APP_KEY?.trim();
+    if (!appKey) {
+      setGifError('GIF search is not configured yet. Add VITE_KLIPY_APP_KEY to your environment.');
+      return;
+    }
+    const query = gifQuery.trim();
+    if (!query) {
+      setGifResults([]);
+      setGifError(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      setGifLoading(true);
+      setGifError(null);
+      try {
+        const params = new URLSearchParams({
+          page: '1',
+          per_page: '24',
+          q: query,
+          customer_id: user?.id || 'backbench',
+          locale: 'in',
+          content_filter: 'high',
+          format_filter: 'gif',
+        });
+        const response = await fetch(`https://api.klipy.com/api/v1/${encodeURIComponent(appKey)}/gifs/search?${params.toString()}`, {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error('GIF search is temporarily unavailable.');
+        const payload = await response.json() as { result?: boolean; data?: unknown };
+        const root = payload.data ?? payload;
+        const rows = Array.isArray(root)
+          ? root
+          : root && typeof root === 'object'
+            ? Object.values(root as Record<string, unknown>).find(Array.isArray) as unknown[] | undefined
+            : undefined;
+        const findMediaUrl = (value: unknown): string | null => {
+          if (typeof value === 'string') {
+            try {
+              const url = new URL(value);
+              return url.protocol === 'https:' && ['static.klipy.com', 'static1.klipy.com', 'static2.klipy.com'].includes(url.hostname) ? value : null;
+            } catch { return null; }
+          }
+          if (!value || typeof value !== 'object') return null;
+          const entries = Object.entries(value as Record<string, unknown>);
+          const preferred = ['gif', 'url', 'file', 'media', 'original', 'hd', 'large', 'src'];
+          entries.sort(([a], [b]) => preferred.indexOf(a) - preferred.indexOf(b));
+          for (const [, child] of entries) {
+            const found = findMediaUrl(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        const results = (rows ?? []).flatMap((row, index) => {
+          if (!row || typeof row !== 'object') return [];
+          const item = row as Record<string, unknown>;
+          const url = findMediaUrl(item);
+          if (!url) return [];
+          return [{
+            slug: typeof item.slug === 'string' ? item.slug : typeof item.id === 'string' ? item.id : `klipy-${index}`,
+            title: typeof item.title === 'string' ? item.title : typeof item.name === 'string' ? item.name : 'GIF',
+            url,
+          }];
+        });
+        setGifResults(results);
+        if (!results.length) setGifError('No GIF results found. Try another search.');
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setGifError(err instanceof Error ? err.message : 'Unable to search GIFs.');
+      } finally {
+        if (!controller.signal.aborted) setGifLoading(false);
+      }
+    }, 350);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [gifQuery, showGifPicker, user?.id]);
 
   const handleSendImage = async (file: File) => {
     if (!supabase || !user?.id || !activeConversationId) return;
@@ -984,7 +1097,12 @@ export function CommunityPage() {
                                   : 'bg-white border border-neutral-200 text-neutral-950'
                               }`}
                             >
-                              {msg.message_type === 'image' && attachmentUrls[msg.id] ? (
+                              {msg.message_type === 'gif' && msg.attachment_url ? (
+                                <div className="space-y-1">
+                                  <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
+                                  <p className={`text-[10px] ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Powered by KLIPY</p>
+                                </div>
+                              ) : msg.message_type === 'image' && attachmentUrls[msg.id] ? (
                                 <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
                                   <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
                                   <span className="mt-1 block text-xs underline">{msg.attachment_name || 'Open image'}</span>
@@ -1047,6 +1165,26 @@ export function CommunityPage() {
                       <ImagePlus className="h-4 w-4" />
                       <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
                     </label>
+                    <div className="relative">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Search GIFs" onClick={() => setShowGifPicker((open) => !open)} disabled={sendingMsg}>
+                        <Film className="h-4 w-4" />
+                      </Button>
+                      {showGifPicker && (
+                        <div className="absolute bottom-full right-0 z-30 mb-2 w-[min(340px,calc(100vw-2rem))] rounded-xl border border-neutral-200 bg-white p-3 shadow-xl">
+                          <Input value={gifQuery} onChange={(event) => setGifQuery(event.target.value)} placeholder="Search KLIPY" aria-label="Search KLIPY GIFs" />
+                          <div className="mt-2 grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
+                            {gifResults.map((gif) => (
+                              <button key={gif.slug} type="button" onClick={() => void handleSendGif(gif)} disabled={sendingMsg} className="overflow-hidden rounded-lg border border-neutral-100 hover:border-neutral-400" aria-label={`Send GIF: ${gif.title}`}>
+                                <img src={gif.url} alt={gif.title} loading="lazy" className="h-20 w-full object-cover" />
+                              </button>
+                            ))}
+                          </div>
+                          {gifLoading && <p className="py-2 text-center text-xs text-neutral-500">Searching…</p>}
+                          {gifError && <p className="py-2 text-center text-xs text-neutral-500">{gifError}</p>}
+                          <p className="mt-2 text-center text-[10px] text-neutral-500">Powered by KLIPY</p>
+                        </div>
+                      )}
+                    </div>
                     <Input
                       value={messageInput}
                       onChange={(e) => setMessageInput(e.target.value)}
