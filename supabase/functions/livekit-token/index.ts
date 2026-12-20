@@ -5,6 +5,7 @@ const allowedOrigins = (Deno.env.get('LIVEKIT_ALLOWED_ORIGINS') ?? Deno.env.get(
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+allowedOrigins.push('https://backbench.siketechnologies.com');
 
 function corsHeaders(origin: string) {
   return {
