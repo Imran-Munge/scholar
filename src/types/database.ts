@@ -425,6 +425,8 @@ export interface Conversation {
   participant_one_id: string;
   participant_two_id: string;
   last_message_at: string;
+  participant_one_hidden_at?: string | null;
+  participant_two_hidden_at?: string | null;
   created_at: string;
   participant_one?: Pick<Profile, 'id' | 'name' | 'username' | 'role' | 'avatar_url'> | null;
   participant_two?: Pick<Profile, 'id' | 'name' | 'username' | 'role' | 'avatar_url'> | null;
@@ -444,6 +446,11 @@ export interface Message {
   attachment_mime_type?: string | null;
   attachment_name?: string | null;
   attachment_size?: number | null;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  reply_to_message_id?: string | null;
+  forwarded_from_message_id?: string | null;
   created_at: string;
 }
 
