@@ -139,3 +139,18 @@ grant update (
   attachment_url, attachment_provider, attachment_slug
 ) on public.messages to authenticated;
 
+
+-- Keep per-user inbox restoration live when the trigger clears hidden rows.
+do $publication$
+begin
+  if exists (select 1 from pg_catalog.pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_catalog.pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'conversation_hides'
+     ) then
+    alter publication supabase_realtime add table public.conversation_hides;
+  end if;
+end;
+$publication$;
