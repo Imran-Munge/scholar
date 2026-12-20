@@ -137,7 +137,8 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
       if (terminalTimerRef.current) clearTimeout(terminalTimerRef.current);
       const call = activeCallRef.current;
       if (call && (call.status === 'ringing' || call.status === 'active')) {
-        void supabase?.from('call_sessions').update({ status: 'ended' }).eq('id', call.id);
+        const status = call.status === 'active' || call.caller_id === userId ? 'ended' : 'rejected';
+        void supabase?.from('call_sessions').update({ status }).eq('id', call.id);
       }
       void supabase?.removeChannel(channel);
     };
@@ -358,7 +359,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
                       <div key={call.id} className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2 last:border-0">
                         <div className="min-w-0">
                           <p className="text-xs font-medium text-neutral-800">{call.call_type === 'video' ? 'Video call' : 'Voice call'} · {call.status}</p>
-                          <p className="text-[10px] text-neutral-500">{formatCallTime(call.created_at)}</p>
+                          <p className="text-[10px] text-neutral-500">{formatCallTime(call.created_at)}{call.started_at && call.ended_at ? ` · ${formatDuration(Math.max(0, Math.floor((new Date(call.ended_at).getTime() - new Date(call.started_at).getTime()) / 1000)))}` : call.status === 'missed' ? ' · No answer' : ''}</p>
                         </div>
                         <span className="text-[10px] text-neutral-400">{call.caller_id === userId ? 'Outgoing' : 'Incoming'}</span>
                       </div>
