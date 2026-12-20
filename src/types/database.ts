@@ -425,8 +425,6 @@ export interface Conversation {
   participant_one_id: string;
   participant_two_id: string;
   last_message_at: string;
-  participant_one_hidden_at?: string | null;
-  participant_two_hidden_at?: string | null;
   created_at: string;
   participant_one?: Pick<Profile, 'id' | 'name' | 'username' | 'role' | 'avatar_url'> | null;
   participant_two?: Pick<Profile, 'id' | 'name' | 'username' | 'role' | 'avatar_url'> | null;
