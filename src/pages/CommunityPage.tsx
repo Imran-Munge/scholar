@@ -707,9 +707,9 @@ export function CommunityPage() {
   const handleDeleteChat = async () => {
     if (!supabase || !user?.id || !activeConversation) return;
     if (!window.confirm('Delete this chat from your inbox? The other person will still have their messages.')) return;
-    const { error: hideError } = await supabase.from('conversation_hides').upsert({
+    const { error: hideError } = await supabase.from('conversation_hides').insert({
       conversation_id: activeConversation.id, user_id: user.id,
-    }, { onConflict: 'conversation_id,user_id' });
+    });
     if (hideError) { setError(hideError.message); return; }
     setHiddenConversationIds((prev) => new Set([...prev, activeConversation.id]));
     setChatMenuOpen(false);
