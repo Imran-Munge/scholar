@@ -33,8 +33,8 @@ type CallSession = {
 type Props = {
   userId: string;
   conversationId: string;
-  peerId: string;
-  peerName: string;
+  peerId?: string;
+  peerName?: string;
 };
 
 const LIVEKIT_CLIENT_URL = 'https://esm.sh/livekit-client@2.15.6';
@@ -63,6 +63,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [resolvedPeerName, setResolvedPeerName] = useState<string | null>(null);
   const roomRef = useRef<any>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLDivElement | null>(null);
@@ -70,9 +71,11 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   const terminalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeCallRef = useRef<CallSession | null>(null);
   activeCallRef.current = activeCall;
+  const conversationIdRef = useRef(conversationId);
+  conversationIdRef.current = conversationId;
 
   const refreshHistory = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase || !conversationId) { setCallHistory([]); return; }
     const { data } = await supabase
       .from('call_sessions')
       .select('*')
@@ -91,7 +94,6 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
         .from('call_sessions')
         .select('*')
         .eq('callee_id', userId)
-        .eq('conversation_id', conversationId)
         .eq('status', 'ringing')
         .order('created_at', { ascending: false })
         .limit(1)
@@ -104,7 +106,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
 
     const channel = supabase
       .channel(`direct-calls:${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'call_sessions', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'call_sessions' }, (payload) => {
         const row = (payload.new ?? payload.old) as CallSession;
         if (!row?.id) return;
 
@@ -123,7 +125,9 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
           }
         }
 
-        if (row.conversation_id === conversationId) void refreshHistory();
+        if (row.conversation_id === conversationIdRef.current) {
+          void supabase?.from('call_sessions').select('*').eq('conversation_id', row.conversation_id).order('created_at', { ascending: false }).limit(8).then(({ data }) => { if (data) setCallHistory(data as CallSession[]); });
+        }
       })
       .subscribe();
 
@@ -136,7 +140,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
       }
       void supabase?.removeChannel(channel);
     };
-  }, [conversationId, refreshHistory, userId]);
+  }, [userId]);
 
   const updateStatus = useCallback(async (call: CallSession, status: CallStatus) => {
     if (!supabase) return;
@@ -162,7 +166,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   }, [refreshHistory]);
 
   const startCall = async (callType: CallType) => {
-    if (!supabase || activeCall) return;
+    if (!supabase || !conversationId || !peerId || activeCall) return;
     setCallError(null);
     const { data, error } = await supabase
       .from('call_sessions')
@@ -312,6 +316,17 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
     }
   };
 
+  const activePeerName = resolvedPeerName || peerName || 'Student';
+  useEffect(() => {
+    if (!supabase || !activeCall) { setResolvedPeerName(null); return; }
+    const otherId = activeCall.caller_id === userId ? activeCall.callee_id : activeCall.caller_id;
+    let cancelled = false;
+    void supabase.from('profiles').select('name').eq('id', otherId).maybeSingle().then(({ data }) => {
+      if (!cancelled) setResolvedPeerName(data?.name || null);
+    });
+    return () => { cancelled = true; };
+  }, [activeCall?.caller_id, activeCall?.callee_id, userId]);
+
   const incoming = activeCall?.callee_id === userId && activeCall.status === 'ringing';
   const outgoing = activeCall?.caller_id === userId && activeCall.status === 'ringing';
   const inCall = activeCall?.status === 'active';
@@ -319,7 +334,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
 
   return (
     <div className="relative flex items-center gap-1">
-      <button type="button" onClick={() => void startCall('audio')} disabled={!peerId || Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
+      {conversationId && peerId && <button type="button" onClick={() => void startCall('audio')} disabled={!conversationId || !peerId || Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
         <Phone className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Voice</span>
       </button>
       <button type="button" onClick={() => void startCall('video')} disabled={!peerId || Boolean(activeCall)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
@@ -350,7 +365,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {activeCall && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm">
@@ -358,7 +373,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
             <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-neutral-950">{activeCall.call_type === 'video' ? 'Video call' : 'Voice call'}</p>
-                <p className="text-xs text-neutral-500">{peerName}</p>
+                <p className="text-xs text-neutral-500">{activePeerName}</p>
               </div>
               <button type="button" onClick={() => activeCall.status === 'ringing' || activeCall.status === 'active' ? void endCall() : setActiveCall(null)} className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label="Close call"><X className="h-4 w-4" /></button>
             </div>
@@ -392,7 +407,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center rounded-xl bg-neutral-50 py-12">
-                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-semibold text-neutral-800">{peerName.slice(0, 1).toUpperCase()}</div>
+                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-semibold text-neutral-800">{activePeerName.slice(0, 1).toUpperCase()}</div>
                     <p className="mt-4 text-sm font-semibold text-neutral-900">{peerName}</p>
                   </div>
                 )}
