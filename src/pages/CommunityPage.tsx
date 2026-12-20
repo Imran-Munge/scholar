@@ -57,6 +57,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/ta
 
 type CommunityTab = 'communities' | 'feed' | 'students' | 'messages';
 
+function formatChatError(error: unknown, fallback: string): string {
+  if (!error || typeof error !== 'object') return fallback;
+  const value = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+  const message = typeof value.message === 'string' ? value.message : fallback;
+  return [
+    message,
+    typeof value.code === 'string' ? `Code: ${value.code}` : null,
+    typeof value.details === 'string' ? value.details : null,
+    typeof value.hint === 'string' ? value.hint : null,
+  ].filter(Boolean).join(' · ');
+}
+
 export function CommunityPage() {
   const { user, profile, hasPermission } = useAuth();
   const { colleges } = useReferenceData();
@@ -418,13 +430,13 @@ export function CommunityPage() {
         attachment_slug: gif.slug,
         reply_to_message_id: replyingTo?.id || null,
       });
-      setReplyingTo(null);
       if (messageError) throw messageError;
+      setReplyingTo(null);
       setShowGifPicker(false);
       setGifQuery('');
       setGifResults([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send GIF');
+      setError(formatChatError(err, 'Unable to send GIF'));
     } finally {
       setSendingMsg(false);
     }
@@ -545,7 +557,7 @@ export function CommunityPage() {
       }
       setReplyingTo(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send image');
+      setError(formatChatError(err, 'Unable to send image'));
     } finally {
       setSendingMsg(false);
     }
@@ -680,7 +692,7 @@ export function CommunityPage() {
         void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send message');
+      setError(formatChatError(err, 'Unable to send message'));
     } finally {
       setSendingMsg(false);
     }
@@ -782,7 +794,7 @@ export function CommunityPage() {
       }
       setForwardingMessage(null);
       setMessageActionId(null);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to forward message'); }
+    } catch (err) { setError(formatChatError(err, 'Unable to forward message')); }
     finally { setSendingMsg(false); }
   };
   const activePeer =
@@ -793,7 +805,7 @@ export function CommunityPage() {
       : null;
 
   return (
-    <div className={activeConversation ? "flex h-[100dvh] min-h-0 flex-col bg-white" : "space-y-6"}>
+    <div className={activeConversation ? "flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-white" : "space-y-6"}>
       {user?.id && (
         <DirectCallManager
           userId={user.id}
@@ -1162,7 +1174,7 @@ export function CommunityPage() {
         </TabsContent>
 
         {/* Native 1-to-1 Messaging ONLY (Supabase Realtime) */}
-        <TabsContent value="messages">
+        <TabsContent value="messages" className={activeConversation ? "min-h-0 flex-1 overflow-hidden" : undefined}>
           <div className={activeConversation ? "flex h-full min-h-0 flex-1 flex-col" : "w-full"}>
             {/* Chat list is shown on its own until a conversation is selected. */}
             {!activeConversation && <Card className="w-full flex flex-col">
@@ -1227,7 +1239,7 @@ export function CommunityPage() {
             </Card>}
 
             {/* The selected conversation takes over the full screen. */}
-            {activeConversation && <Card className="flex h-full min-h-0 flex-1 flex-col rounded-none border-0 shadow-none">
+            {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 shadow-none">
                 <>
                   <CardHeader className="shrink-0 py-3 px-3 sm:px-5 border-b border-neutral-200 flex flex-row items-center gap-3 space-y-0">
                     <Button type="button" size="icon" variant="ghost" aria-label="Back to conversations"
@@ -1267,7 +1279,7 @@ export function CommunityPage() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="min-h-0 flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAFAFA]">
+                  <CardContent className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto space-y-3 bg-[#FAFAFA] p-3 sm:p-4">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1285,7 +1297,7 @@ export function CommunityPage() {
                             className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
-                              className={`max-w-[78%] rounded-xl px-3.5 py-2.5 text-sm shadow-xs ${
+                              className={`max-w-[88%] sm:max-w-[78%] min-w-0 break-words rounded-xl px-3 py-2.5 sm:px-3.5 text-sm shadow-xs ${
                                 isMine
                                   ? 'bg-neutral-900 text-white'
                                   : 'bg-white border border-neutral-200 text-neutral-950'
@@ -1366,14 +1378,14 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="shrink-0 p-3 border-t border-neutral-200 bg-white flex flex-col gap-2"
+                    className="shrink-0 min-w-0 p-2 sm:p-3 border-t border-neutral-200 bg-white flex flex-col gap-2"
                   >
                     {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
                       <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
                       <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
-                    <div className="flex min-w-0 items-center gap-2">
-                    <div className="relative">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
+                    <div className="relative shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-4 w-4" />
                       </Button>
@@ -1385,11 +1397,11 @@ export function CommunityPage() {
                         </div>
                       )}
                     </div>
-                    <label className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image or GIF">
+                    <label className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image or GIF">
                       <ImagePlus className="h-4 w-4" />
                       <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
                     </label>
-                    <div className="relative">
+                    <div className="relative shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Search GIFs" onClick={() => setShowGifPicker((open) => !open)} disabled={sendingMsg}>
                         <Film className="h-4 w-4" />
                       </Button>
@@ -1410,6 +1422,7 @@ export function CommunityPage() {
                       )}
                     </div>
                     <Input
+                      className="min-w-0 flex-1 basis-[9rem]"
                       value={messageInput}
                       onChange={(e) => {
                         const nextValue = e.target.value;
@@ -1425,9 +1438,9 @@ export function CommunityPage() {
                       placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
-                    <Button type="submit" size="sm" disabled={sendingMsg || !messageInput.trim()}>
+                    <Button type="submit" size="sm" className="shrink-0" disabled={sendingMsg || !messageInput.trim()}>
                       <Send className="h-3.5 w-3.5" />
-                      Send
+                      <span className="hidden sm:inline">Send</span>
                     </Button>
                     </div>
                   </form>
