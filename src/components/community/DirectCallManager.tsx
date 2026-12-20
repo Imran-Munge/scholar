@@ -95,8 +95,8 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
       const { data } = await supabase!
         .from('call_sessions')
         .select('*')
-        .eq('callee_id', userId)
-        .eq('status', 'ringing')
+        .or(`caller_id.eq.${userId},callee_id.eq.${userId}`)
+        .in('status', ['ringing', 'active'])
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -111,7 +111,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
         const row = (payload.new ?? payload.old) as CallSession;
         if (!row?.id) return;
 
-        if (payload.eventType === 'INSERT' && row.callee_id === userId && row.status === 'ringing') {
+        if (payload.eventType === 'INSERT' && (row.callee_id === userId || row.caller_id === userId) && ['ringing', 'active'].includes(row.status)) {
           setActiveCall((current) => current ?? row);
         }
 
@@ -170,6 +170,18 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   const startCall = async (callType: CallType) => {
     if (!supabase || !conversationId || !peerId || activeCall) return;
     setCallError(null);
+    // Clear an abandoned ringing invitation before creating a new one.
+    const staleBefore = new Date(Date.now() - 45_000).toISOString();
+    const { data: staleCalls } = await supabase
+      .from('call_sessions')
+      .select('id')
+      .eq('conversation_id', conversationId)
+      .eq('status', 'ringing')
+      .lt('created_at', staleBefore);
+    for (const staleCall of staleCalls ?? []) {
+      await supabase.from('call_sessions').update({ status: 'missed' }).eq('id', staleCall.id);
+    }
+
     const { data, error } = await supabase
       .from('call_sessions')
       .insert({
@@ -207,9 +219,11 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   // Mark an unanswered outgoing call as missed after 45 seconds.
   useEffect(() => {
     if (!activeCall || activeCall.caller_id !== userId || activeCall.status !== 'ringing') return;
-      const timer = setTimeout(() => {
+      const elapsed = Date.now() - new Date(activeCall.created_at).getTime();
+    const remaining = Math.max(0, 45_000 - elapsed);
+    const timer = setTimeout(() => {
       void updateStatus(activeCall, 'missed');
-    }, 45_000);
+    }, remaining);
     return () => clearTimeout(timer);
   }, [activeCall, updateStatus, userId]);
 
