@@ -6,11 +6,14 @@ import { z } from 'zod';
 import {
   Ban,
   ExternalLink,
+  Film,
   Flag,
+  ImagePlus,
   MessageSquare,
   Plus,
   Search,
   Send,
+  Smile,
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -69,6 +72,18 @@ export function CommunityPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageInput, setMessageInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [gifQuery, setGifQuery] = useState('');
+  const [gifResults, setGifResults] = useState<Array<{ slug: string; title: string; url: string }>>([]);
+  const [gifLoading, setGifLoading] = useState(false);
+  const [gifError, setGifError] = useState<string | null>(null);
+  const [messageReactions, setMessageReactions] = useState<Array<{ id: string; message_id: string; user_id: string; emoji: string }>>([]);
+  const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
+  const [peerTyping, setPeerTyping] = useState(false);
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState<string | null>(null);
+  const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Filters & drafts
   const [studentQuery, setStudentQuery] = useState('');
@@ -225,7 +240,8 @@ export function CommunityPage() {
         setMessages((data as Message[]) ?? []);
       });
 
-    // Supabase Realtime subscription for 1-to-1 messages
+    // Supabase Realtime subscription for messages, reactions and typing state
+    let typingTimeout: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel(`messages:${activeConversationId}`)
       .on(
@@ -241,13 +257,240 @@ export function CommunityPage() {
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (payload?.userId === user?.id) return;
+        setPeerTyping(payload?.typing === true);
+        if (typingTimeout) clearTimeout(typingTimeout);
+        if (payload?.typing === true) {
+          typingTimeout = setTimeout(() => setPeerTyping(false), 1800);
+        }
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reactions' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const reaction = payload.new as { id: string; message_id: string; user_id: string; emoji: string };
+            setMessageReactions((prev) => prev.some((item) => item.id === reaction.id) ? prev : [...prev, reaction]);
+          } else if (payload.eventType === 'DELETE') {
+            const removed = payload.old as { id?: string };
+            if (removed.id) setMessageReactions((prev) => prev.filter((item) => item.id !== removed.id));
+          }
+        },
+      )
       .subscribe();
+    typingChannelRef.current = channel;
 
     return () => {
       cancelled = true;
+      if (typingTimeout) clearTimeout(typingTimeout);
+      typingChannelRef.current = null;
+      setPeerTyping(false);
       void supabase?.removeChannel(channel);
     };
-  }, [activeConversationId]);
+  }, [activeConversationId, user?.id]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || messages.length === 0) {
+      setMessageReactions([]);
+      setAttachmentUrls({});
+      return;
+    }
+
+    let cancelled = false;
+    const ids = messages.map((message) => message.id);
+    void client
+      .from('message_reactions')
+      .select('id, message_id, user_id, emoji')
+      .in('message_id', ids)
+      .then(({ data, error: reactionError }) => {
+        if (cancelled) return;
+        if (reactionError) {
+          setError(reactionError.message);
+          return;
+        }
+        setMessageReactions((data as Array<{ id: string; message_id: string; user_id: string; emoji: string }>) ?? []);
+      });
+
+    const attachments = messages.filter((message) => message.attachment_path);
+    void Promise.all(attachments.map(async (message) => {
+      const { data, error: urlError } = await client.storage
+        .from('chat-media')
+        .createSignedUrl(message.attachment_path!, 3600);
+      if (urlError || !data?.signedUrl) return null;
+      return [message.id, data.signedUrl] as const;
+    })).then((entries) => {
+      if (cancelled) return;
+      setAttachmentUrls(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null)));
+    });
+
+    return () => { cancelled = true; };
+  }, [messages]);
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    if (!supabase || !user?.id) return;
+    const existing = messageReactions.find((reaction) =>
+      reaction.message_id === messageId && reaction.user_id === user.id && reaction.emoji === emoji
+    );
+    if (existing) {
+      const { error: deleteError } = await supabase.from('message_reactions').delete().eq('id', existing.id);
+      if (deleteError) setError(deleteError.message);
+      else setMessageReactions((prev) => prev.filter((reaction) => reaction.id !== existing.id));
+      return;
+    }
+    const { data, error: insertError } = await supabase
+      .from('message_reactions')
+      .insert({ message_id: messageId, user_id: user.id, emoji })
+      .select('id, message_id, user_id, emoji')
+      .single();
+    if (insertError) setError(insertError.message);
+    else if (data) setMessageReactions((prev) => [...prev, data]);
+  };
+
+  const handleSendGif = async (gif: { slug: string; title: string; url: string }) => {
+    if (!supabase || !user?.id || !activeConversationId) return;
+    setSendingMsg(true);
+    setError(null);
+    try {
+      const { error: messageError } = await supabase.from('messages').insert({
+        conversation_id: activeConversationId,
+        sender_id: user.id,
+        content: gif.title || 'GIF',
+        message_type: 'gif',
+        attachment_url: gif.url,
+        attachment_provider: 'klipy',
+        attachment_slug: gif.slug,
+      });
+      if (messageError) throw messageError;
+      setShowGifPicker(false);
+      setGifQuery('');
+      setGifResults([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send GIF');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!showGifPicker) return;
+    const appKey = import.meta.env.VITE_KLIPY_APP_KEY?.trim();
+    if (!appKey) {
+      setGifError('GIF search is not configured yet. Add VITE_KLIPY_APP_KEY to your environment.');
+      return;
+    }
+    const query = gifQuery.trim();
+    if (!query) {
+      setGifResults([]);
+      setGifError(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      setGifLoading(true);
+      setGifError(null);
+      try {
+        const params = new URLSearchParams({
+          page: '1',
+          per_page: '24',
+          q: query,
+          customer_id: user?.id || 'backbench',
+          locale: 'in',
+          content_filter: 'high',
+          format_filter: 'gif',
+        });
+        const response = await fetch(`https://api.klipy.com/api/v1/${encodeURIComponent(appKey)}/gifs/search?${params.toString()}`, {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error('GIF search is temporarily unavailable.');
+        const payload = await response.json() as { result?: boolean; data?: unknown };
+        const root = payload.data ?? payload;
+        const rows = Array.isArray(root)
+          ? root
+          : root && typeof root === 'object'
+            ? Object.values(root as Record<string, unknown>).find(Array.isArray) as unknown[] | undefined
+            : undefined;
+        const findMediaUrl = (value: unknown): string | null => {
+          if (typeof value === 'string') {
+            try {
+              const url = new URL(value);
+              return url.protocol === 'https:' && ['static.klipy.com', 'static1.klipy.com', 'static2.klipy.com'].includes(url.hostname) ? value : null;
+            } catch { return null; }
+          }
+          if (!value || typeof value !== 'object') return null;
+          const entries = Object.entries(value as Record<string, unknown>);
+          const preferred = ['gif', 'url', 'file', 'media', 'original', 'hd', 'large', 'src'];
+          entries.sort(([a], [b]) => preferred.indexOf(a) - preferred.indexOf(b));
+          for (const [, child] of entries) {
+            const found = findMediaUrl(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        const results = (rows ?? []).flatMap((row, index) => {
+          if (!row || typeof row !== 'object') return [];
+          const item = row as Record<string, unknown>;
+          const url = findMediaUrl(item);
+          if (!url) return [];
+          return [{
+            slug: typeof item.slug === 'string' ? item.slug : typeof item.id === 'string' ? item.id : `klipy-${index}`,
+            title: typeof item.title === 'string' ? item.title : typeof item.name === 'string' ? item.name : 'GIF',
+            url,
+          }];
+        });
+        setGifResults(results);
+        if (!results.length) setGifError('No GIF results found. Try another search.');
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setGifError(err instanceof Error ? err.message : 'Unable to search GIFs.');
+      } finally {
+        if (!controller.signal.aborted) setGifLoading(false);
+      }
+    }, 350);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [gifQuery, showGifPicker, user?.id]);
+
+  const handleSendImage = async (file: File) => {
+    if (!supabase || !user?.id || !activeConversationId) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setError('Choose a JPG, PNG, WebP or GIF smaller than 8 MB.');
+      return;
+    }
+    setSendingMsg(true);
+    setError(null);
+    try {
+      const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
+      const path = `${activeConversationId}/${user.id}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('chat-media').upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      const { error: messageError } = await supabase.from('messages').insert({
+        conversation_id: activeConversationId,
+        sender_id: user.id,
+        content: file.name,
+        message_type: 'image',
+        attachment_path: path,
+        attachment_mime_type: file.type,
+        attachment_name: file.name,
+        attachment_size: file.size,
+      });
+      if (messageError) {
+        await supabase.storage.from('chat-media').remove([path]);
+        throw messageError;
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send image');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -371,6 +614,9 @@ export function CommunityPage() {
       });
       if (sendErr) throw sendErr;
       setMessageInput('');
+      if (typingChannelRef.current && user?.id) {
+        void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send message');
     } finally {
@@ -862,6 +1108,10 @@ export function CommunityPage() {
                         return (
                           <div
                             key={msg.id}
+                            onContextMenu={(event) => { event.preventDefault(); setReactionPickerMessageId(msg.id); }}
+                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setReactionPickerMessageId(msg.id), 500); }}
+                            onTouchEnd={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
+                            onTouchMove={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
                             className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
@@ -871,7 +1121,41 @@ export function CommunityPage() {
                                   : 'bg-white border border-neutral-200 text-neutral-950'
                               }`}
                             >
-                              <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                              {msg.message_type === 'gif' && msg.attachment_url ? (
+                                <div className="space-y-1">
+                                  <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
+                                  <p className={`text-[10px] ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Powered by KLIPY</p>
+                                </div>
+                              ) : msg.message_type === 'image' && attachmentUrls[msg.id] ? (
+                                <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
+                                  <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
+                                  <span className="mt-1 block text-xs underline">{msg.attachment_name || 'Open image'}</span>
+                                </a>
+                              ) : (
+                                <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                              )}
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {Object.entries(messageReactions.filter((reaction) => reaction.message_id === msg.id).reduce<Record<string, { count: number; mine: boolean }>>((acc, reaction) => {
+                                  acc[reaction.emoji] ??= { count: 0, mine: false };
+                                  acc[reaction.emoji].count += 1;
+                                  if (reaction.user_id === user?.id) acc[reaction.emoji].mine = true;
+                                  return acc;
+                                }, {})).map(([emoji, summary]) => (
+                                  <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className={`rounded-full border px-2 py-0.5 text-xs ${summary.mine ? 'border-neutral-900 bg-neutral-200' : 'border-neutral-200 bg-white/80'}`} aria-label={`${emoji} reaction, ${summary.count} total`}>
+                                    {emoji} {summary.count}
+                                  </button>
+                                ))}
+                                <div className="relative">
+                                  <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="rounded-full px-1.5 py-0.5 text-xs opacity-60 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
+                                  {reactionPickerMessageId === msg.id && (
+                                    <div className="absolute bottom-full left-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg">
+                                      {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
+                                        <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
                               <p
                                 className={`mt-1 text-[10px] tabular-nums ${
                                   isMine ? 'text-neutral-300' : 'text-neutral-400'
@@ -884,6 +1168,9 @@ export function CommunityPage() {
                         );
                       })
                     )}
+                    {peerTyping && (
+                      <p className="px-2 text-xs text-neutral-500" aria-live="polite">{activePeer?.name || 'Peer'} is typing…</p>
+                    )}
                     <div ref={messagesEndRef} />
                   </CardContent>
 
@@ -891,10 +1178,56 @@ export function CommunityPage() {
                     onSubmit={handleSendDirectMessage}
                     className="p-3 border-t border-neutral-200 bg-white flex items-center gap-2"
                   >
+                    <div className="relative">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
+                        <Smile className="h-4 w-4" />
+                      </Button>
+                      {showEmojiPicker && (
+                        <div className="absolute bottom-full left-0 z-30 mb-2 grid w-56 grid-cols-8 gap-1 rounded-xl border border-neutral-200 bg-white p-2 shadow-xl">
+                          {['😀','😃','😄','😁','😆','😂','🤣','😊','😍','🥰','😘','😎','🥳','😭','😢','😮','🤔','🙏','👏','🙌','👍','👎','❤️','🔥','✨','💯','🎉','💪','🤝','💡','📚','🚀'].map((emoji) => (
+                            <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); }} className="rounded p-1 text-lg hover:bg-neutral-100" aria-label={`Insert ${emoji}`}>{emoji}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <label className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image or GIF">
+                      <ImagePlus className="h-4 w-4" />
+                      <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
+                    </label>
+                    <div className="relative">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Search GIFs" onClick={() => setShowGifPicker((open) => !open)} disabled={sendingMsg}>
+                        <Film className="h-4 w-4" />
+                      </Button>
+                      {showGifPicker && (
+                        <div className="absolute bottom-full right-0 z-30 mb-2 w-[min(340px,calc(100vw-2rem))] rounded-xl border border-neutral-200 bg-white p-3 shadow-xl">
+                          <Input value={gifQuery} onChange={(event) => setGifQuery(event.target.value)} placeholder="Search KLIPY" aria-label="Search KLIPY GIFs" />
+                          <div className="mt-2 grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
+                            {gifResults.map((gif) => (
+                              <button key={gif.slug} type="button" onClick={() => void handleSendGif(gif)} disabled={sendingMsg} className="overflow-hidden rounded-lg border border-neutral-100 hover:border-neutral-400" aria-label={`Send GIF: ${gif.title}`}>
+                                <img src={gif.url} alt={gif.title} loading="lazy" className="h-20 w-full object-cover" />
+                              </button>
+                            ))}
+                          </div>
+                          {gifLoading && <p className="py-2 text-center text-xs text-neutral-500">Searching…</p>}
+                          {gifError && <p className="py-2 text-center text-xs text-neutral-500">{gifError}</p>}
+                          <p className="mt-2 text-center text-[10px] text-neutral-500">Powered by KLIPY</p>
+                        </div>
+                      )}
+                    </div>
                     <Input
                       value={messageInput}
-                      onChange={(e) => setMessageInput(e.target.value)}
-                      placeholder="Write a direct message..."
+                      onChange={(e) => {
+                        const nextValue = e.target.value;
+                        setMessageInput(nextValue);
+                        if (typingChannelRef.current && user?.id) {
+                          void typingChannelRef.current.send({
+                            type: 'broadcast',
+                            event: 'typing',
+                            payload: { userId: user.id, typing: Boolean(nextValue.trim()) },
+                          });
+                        }
+                      }}
+                      placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
                     <Button type="submit" size="sm" disabled={sendingMsg || !messageInput.trim()}>
