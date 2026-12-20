@@ -367,7 +367,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName, co
             <Video className="h-5 w-5" />
           </button>
           <div className="relative">
-            <button type="button" onClick={() => setHistoryOpen((open) => !open)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100" aria-label="Call history">
+            <button type="button" onClick={() => setHistoryOpen((open) => !open)} className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-full border-0 text-neutral-600 hover:bg-neutral-100" aria-label="Call history">
               <Clock3 className="h-4 w-4" />
             </button>
             {historyOpen && (
