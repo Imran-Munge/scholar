@@ -326,8 +326,8 @@ export function CommunityPage() {
 
   const handleSendImage = async (file: File) => {
     if (!supabase || !user?.id || !activeConversationId) return;
-    if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
-      setError('Choose an image smaller than 8 MB.');
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setError('Choose a JPG, PNG, WebP or GIF smaller than 8 MB.');
       return;
     }
     setSendingMsg(true);
@@ -1042,7 +1042,7 @@ export function CommunityPage() {
                         </div>
                       )}
                     </div>
-                    <label className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image">
+                    <label className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image or GIF">
                       <ImagePlus className="h-4 w-4" />
                       <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
                     </label>
