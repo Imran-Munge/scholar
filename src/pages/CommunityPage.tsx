@@ -1262,7 +1262,7 @@ export function CommunityPage() {
             </Card>}
 
             {/* The selected conversation takes over the full screen. */}
-            {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 shadow-none">
+            {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none">
                 <>
                   <CardHeader className="shrink-0 py-3 px-3 sm:px-5 border-b border-neutral-200 flex flex-row items-center gap-3 space-y-0">
                     <Button type="button" size="icon" variant="ghost" aria-label="Back to conversations"
@@ -1302,7 +1302,7 @@ export function CommunityPage() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-3 bg-[#FAFAFA] p-3 sm:p-4">
+                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-2 bg-white px-2 py-2 sm:px-3">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1320,7 +1320,7 @@ export function CommunityPage() {
                             className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
-                              className={`w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words rounded-2xl px-3 py-2.5 sm:px-3.5 text-sm shadow-xs ${
+                              className={`w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words rounded-2xl px-3 py-2 text-sm ${
                                 isMine
                                   ? 'bg-neutral-900 text-white'
                                   : 'bg-white border border-neutral-200 text-neutral-950'
@@ -1401,7 +1401,7 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3"
+                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-100 bg-white px-1.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-2"
                   >
                     {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
                       <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
@@ -1413,7 +1413,7 @@ export function CommunityPage() {
                         <Smile className="h-4 w-4" />
                       </Button>
                       {showEmojiPicker && (
-                        <div className="absolute bottom-full left-0 z-30 mb-2 grid w-56 grid-cols-8 gap-1 rounded-xl border border-neutral-200 bg-white p-2 shadow-xl">
+                        <div className="absolute bottom-full left-0 z-30 mb-1 grid w-48 grid-cols-8 gap-0.5 bg-white/95 p-1">
                           {['😀','😃','😄','😁','😆','😂','🤣','😊','😍','🥰','😘','😎','🥳','😭','😢','😮','🤔','🙏','👏','🙌','👍','👎','❤️','🔥','✨','💯','🎉','💪','🤝','💡','📚','🚀'].map((emoji) => (
                             <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); }} className="rounded p-1 text-lg hover:bg-neutral-100" aria-label={`Insert ${emoji}`}>{emoji}</button>
                           ))}
@@ -1430,31 +1430,31 @@ export function CommunityPage() {
                       </Button>
                       {showGifPicker && (
                         <Dialog open={showGifPicker} onOpenChange={setShowGifPicker}>
-                          <DialogContent data-chat-popover className="fixed left-1/2 top-1/2 z-[90] flex max-h-[min(82dvh,680px)] w-[calc(100vw-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-0 shadow-2xl">
-                            <DialogHeader className="shrink-0 border-b border-neutral-100 px-4 py-3 text-left sm:px-5">
-                              <DialogTitle className="text-base">Find a GIF</DialogTitle>
-                              <DialogDescription className="text-xs">Search and tap a GIF to send it in this chat.</DialogDescription>
+                          <DialogContent data-chat-popover className="fixed left-1/2 top-1/2 z-[90] flex max-h-[min(62dvh,480px)] w-[min(92vw,360px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-xl border-0 bg-white p-0 shadow-xl">
+                            <DialogHeader className="shrink-0 px-3 pb-1 pt-2.5 text-left">
+                              <DialogTitle className="text-sm">GIFs</DialogTitle>
+                              <DialogDescription className="text-[11px]">Search and tap to send</DialogDescription>
                             </DialogHeader>
-                            <div className="shrink-0 p-3 sm:p-4">
+                            <div className="shrink-0 px-3 py-2">
                               <div className="relative">
                                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-                                <Input autoFocus value={gifQuery} onChange={(event) => setGifQuery(event.target.value)} placeholder="Search GIFs…" aria-label="Search KLIPY GIFs" className="h-11 rounded-xl pl-9 text-base" />
+                                <Input autoFocus value={gifQuery} onChange={(event) => setGifQuery(event.target.value)} placeholder="Search GIFs…" aria-label="Search KLIPY GIFs" className="h-9 rounded-lg pl-9 text-sm" />
                               </div>
                             </div>
-                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 sm:px-4">
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
                               {gifLoading && <p className="py-4 text-center text-sm text-neutral-500">Searching GIFs…</p>}
                               {gifError && <p role="alert" className="py-4 text-center text-sm text-red-600">{gifError}</p>}
                               {!gifLoading && !gifError && gifQuery.trim() && gifResults.length === 0 && <p className="py-8 text-center text-sm text-neutral-500">No GIFs found. Try another search.</p>}
-                              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                              <div className="grid grid-cols-3 gap-1.5">
                                 {gifResults.map((gif) => (
-                                  <button key={gif.slug} type="button" onClick={() => void handleSendGif(gif)} disabled={sendingMsg} className="group relative min-h-24 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 text-left transition hover:border-neutral-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 disabled:opacity-50" aria-label={`Send GIF: ${gif.title}`}>
+                                  <button key={gif.slug} type="button" onClick={() => void handleSendGif(gif)} disabled={sendingMsg} className="group relative min-h-16 overflow-hidden rounded-md bg-neutral-100 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 disabled:opacity-50" aria-label={`Send GIF: ${gif.title}`}>
                                     <img src={gif.url} alt={gif.title} loading="lazy" className="aspect-[4/3] h-full w-full object-cover" />
                                     <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 pb-2 pt-5 text-[11px] font-medium text-white">{gif.title}</span>
                                   </button>
                                 ))}
                               </div>
                             </div>
-                            <div className="shrink-0 border-t border-neutral-100 px-4 py-2 text-center text-[10px] text-neutral-500">Powered by KLIPY</div>
+                            
                           </DialogContent>
                         </Dialog>
                       )}
