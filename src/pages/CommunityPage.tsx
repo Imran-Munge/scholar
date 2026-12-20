@@ -528,6 +528,7 @@ export function CommunityPage() {
         await supabase.storage.from('chat-media').remove([path]);
         throw messageError;
       }
+      setReplyingTo(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send image');
     } finally {
@@ -1160,6 +1161,9 @@ export function CommunityPage() {
                           type="button"
                           onClick={() => {
                             setActiveConversationId(conv.id);
+                            setReplyingTo(null);
+                            setMessageActionId(null);
+                            setChatMenuOpen(false);
                             setSearchParams({ tab: "messages", conversation: conv.id }, { replace: true });
                           }}
                           className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
@@ -1205,6 +1209,8 @@ export function CommunityPage() {
                         setShowEmojiPicker(false);
                         setShowGifPicker(false);
                         setReactionPickerMessageId(null);
+                        setReplyingTo(null);
+                        setChatMenuOpen(false);
                       }}>
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
