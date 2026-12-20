@@ -68,6 +68,8 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   const remoteVideoRef = useRef<HTMLDivElement | null>(null);
   const remoteAudioRef = useRef<HTMLDivElement | null>(null);
   const terminalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeCallRef = useRef<CallSession | null>(null);
+  activeCallRef.current = activeCall;
 
   const refreshHistory = useCallback(async () => {
     if (!supabase) return;
@@ -89,6 +91,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
         .from('call_sessions')
         .select('*')
         .eq('callee_id', userId)
+        .eq('conversation_id', conversationId)
         .eq('status', 'ringing')
         .order('created_at', { ascending: false })
         .limit(1)
@@ -101,7 +104,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
 
     const channel = supabase
       .channel(`direct-calls:${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'call_sessions' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'call_sessions', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
         const row = (payload.new ?? payload.old) as CallSession;
         if (!row?.id) return;
 
@@ -127,6 +130,10 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
     return () => {
       cancelled = true;
       if (terminalTimerRef.current) clearTimeout(terminalTimerRef.current);
+      const call = activeCallRef.current;
+      if (call && (call.status === 'ringing' || call.status === 'active')) {
+        void supabase?.from('call_sessions').update({ status: 'ended' }).eq('id', call.id);
+      }
       void supabase?.removeChannel(channel);
     };
   }, [conversationId, refreshHistory, userId]);
@@ -195,14 +202,8 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
   // Mark an unanswered outgoing call as missed after 45 seconds.
   useEffect(() => {
     if (!activeCall || activeCall.caller_id !== userId || activeCall.status !== 'ringing') return;
-    const callId = activeCall.id;
-    const timer = setTimeout(() => {
-      setActiveCall((current) => {
-        if (current?.id === callId && current.status === 'ringing') {
-          void updateStatus(current, 'missed');
-        }
-        return current;
-      });
+      const timer = setTimeout(() => {
+      void updateStatus(activeCall, 'missed');
     }, 45_000);
     return () => clearTimeout(timer);
   }, [activeCall, updateStatus, userId]);
@@ -360,7 +361,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
                 <p className="text-sm font-semibold text-neutral-950">{activeCall.call_type === 'video' ? 'Video call' : 'Voice call'}</p>
                 <p className="text-xs text-neutral-500">{peerName}</p>
               </div>
-              <button type="button" onClick={() => void endCall()} className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label="Close call"><X className="h-4 w-4" /></button>
+              <button type="button" onClick={() => activeCall.status === 'ringing' || activeCall.status === 'active' ? void endCall() : setActiveCall(null)} className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label="Close call"><X className="h-4 w-4" /></button>
             </div>
 
             {incoming ? (
