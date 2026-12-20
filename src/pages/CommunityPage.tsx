@@ -411,7 +411,7 @@ export function CommunityPage() {
       const { error: messageError } = await supabase.from('messages').insert({
         conversation_id: activeConversationId,
         sender_id: user.id,
-        content: gif.title || 'GIF',
+        content: gif.title.trim() || 'GIF',
         message_type: 'gif',
         attachment_url: gif.url,
         attachment_provider: 'klipy',
@@ -531,7 +531,7 @@ export function CommunityPage() {
       const { error: messageError } = await supabase.from('messages').insert({
         conversation_id: activeConversationId,
         sender_id: user.id,
-        content: file.name,
+        content: file.name.trim() || 'Image',
         message_type: 'image',
         attachment_path: path,
         attachment_mime_type: file.type,
@@ -665,6 +665,7 @@ export function CommunityPage() {
     const text = messageInput.trim();
     if (!text) return;
     setSendingMsg(true);
+    setError(null);
     try {
       const { error: sendErr } = await supabase.from('messages').insert({
         conversation_id: activeConversationId,
@@ -767,7 +768,7 @@ export function CommunityPage() {
         if (uploadError) throw uploadError;
       }
       const { error: forwardError } = await supabase.from('messages').insert({
-        conversation_id: targetConversationId, sender_id: user.id, content: source.content,
+        conversation_id: targetConversationId, sender_id: user.id, content: source.content.trim() || (source.message_type === 'image' ? source.attachment_name?.trim() || 'Image' : source.message_type === 'gif' ? 'GIF' : 'Forwarded message'),
         message_type: source.message_type || 'text', attachment_path: attachmentPath,
         attachment_mime_type: attachmentMimeType, attachment_name: attachmentName, attachment_size: attachmentSize,
         attachment_url: source.message_type === 'gif' ? source.attachment_url : null,
