@@ -43,6 +43,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ? [...NAV_ITEMS, { label: 'Administration', to: '/admin', icon: Shield }]
       : NAV_ITEMS;
 
+  const isDirectChat = location.pathname.startsWith('/community') && new URLSearchParams(location.search).has('conversation');
+
   const currentSection =
     navItems.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Workspace';
 
@@ -168,14 +170,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-neutral-950 flex">
       {/* Desktop Sidebar */}
-      <aside className="app-shell-sidebar sticky top-0 h-dvh w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white">
+      {!isDirectChat && <aside className="app-shell-sidebar sticky top-0 h-dvh w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white">
         {SidebarContent}
-      </aside>
+      </aside>}
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean Top Header Bar */}
-        <header className="app-shell-header sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 sm:px-6 lg:px-8">
+        {!isDirectChat && <header className="app-shell-header sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <NavLink
               to="/home"
@@ -208,14 +210,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>Profile</span>
             </Button>
           </div>
-        </header>
+        </header>}
 
-        <main className="app-shell-main flex-1 min-w-0 px-4 pt-6 sm:px-6 lg:px-8 lg:pb-6 max-w-6xl w-full mx-auto">
+        <main className={isDirectChat
+          ? "app-shell-main flex-1 min-h-0 min-w-0 w-full max-w-none p-0"
+          : "app-shell-main flex-1 min-w-0 px-4 pt-6 sm:px-6 lg:px-8 lg:pb-6 max-w-6xl w-full mx-auto"}>
           {children}
         </main>
       </div>
 
-      <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+      {!isDirectChat && <nav className="mobile-bottom-nav" aria-label="Primary navigation">
         <div ref={mobileNavItemsRef} className="mobile-bottom-nav-items">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -234,7 +238,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </div>
-      </nav>
+      </nav>}
     </div>
   );
 }
