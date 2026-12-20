@@ -32,8 +32,8 @@ create policy "Recipients mark messages read"
       from public.conversations c
       where c.id = conversation_id
         and (
-          (c.participant_one_id = auth.uid() and sender_id = c.participant_two_id)
-          or (c.participant_two_id = auth.uid() and sender_id = c.participant_one_id)
+          (c.participant_one_id = public.current_profile_id() and sender_id = c.participant_two_id)
+          or (c.participant_two_id = public.current_profile_id() and sender_id = c.participant_one_id)
         )
     )
   )
@@ -44,8 +44,8 @@ create policy "Recipients mark messages read"
       from public.conversations c
       where c.id = conversation_id
         and (
-          (c.participant_one_id = auth.uid() and sender_id = c.participant_two_id)
-          or (c.participant_two_id = auth.uid() and sender_id = c.participant_one_id)
+          (c.participant_one_id = public.current_profile_id() and sender_id = c.participant_two_id)
+          or (c.participant_two_id = public.current_profile_id() and sender_id = c.participant_one_id)
         )
     )
   );
@@ -77,7 +77,7 @@ create policy "Conversation participants read reactions"
       from public.messages m
       join public.conversations c on c.id = m.conversation_id
       where m.id = message_id
-        and (c.participant_one_id = auth.uid() or c.participant_two_id = auth.uid())
+        and (c.participant_one_id = public.current_profile_id() or c.participant_two_id = public.current_profile_id())
     )
   );
 
@@ -85,13 +85,13 @@ drop policy if exists "Participants add own reactions" on public.message_reactio
 create policy "Participants add own reactions"
   on public.message_reactions for insert to authenticated
   with check (
-    auth.uid() = user_id
+    public.current_profile_id() = user_id
     and exists (
       select 1
       from public.messages m
       join public.conversations c on c.id = m.conversation_id
       where m.id = message_id
-        and (c.participant_one_id = auth.uid() or c.participant_two_id = auth.uid())
+        and (c.participant_one_id = public.current_profile_id() or c.participant_two_id = public.current_profile_id())
         and not public.is_blocked_pair(c.participant_one_id, c.participant_two_id)
     )
   );
@@ -99,7 +99,7 @@ create policy "Participants add own reactions"
 drop policy if exists "Users remove own reactions" on public.message_reactions;
 create policy "Users remove own reactions"
   on public.message_reactions for delete to authenticated
-  using (auth.uid() = user_id);
+  using (public.current_profile_id() = user_id);
 
 -- Private bucket: each object is stored as <conversation-id>/<uploader-id>/<random-file>.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -114,11 +114,11 @@ create policy "Conversation members upload chat media"
   on storage.objects for insert to authenticated
   with check (
     bucket_id = 'chat-media'
-    and (storage.foldername(name))[2] = auth.uid()::text
+    and (storage.foldername(name))[2] = public.current_profile_id()::text
     and exists (
       select 1 from public.conversations c
       where c.id::text = (storage.foldername(name))[1]
-        and (c.participant_one_id = auth.uid() or c.participant_two_id = auth.uid())
+        and (c.participant_one_id = public.current_profile_id() or c.participant_two_id = public.current_profile_id())
         and not public.is_blocked_pair(c.participant_one_id, c.participant_two_id)
     )
   );
@@ -131,7 +131,7 @@ create policy "Conversation members read chat media"
     and exists (
       select 1 from public.conversations c
       where c.id::text = (storage.foldername(name))[1]
-        and (c.participant_one_id = auth.uid() or c.participant_two_id = auth.uid())
+        and (c.participant_one_id = public.current_profile_id() or c.participant_two_id = public.current_profile_id())
     )
   );
 
@@ -140,11 +140,11 @@ create policy "Uploaders delete own chat media"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'chat-media'
-    and (storage.foldername(name))[2] = auth.uid()::text
+    and (storage.foldername(name))[2] = public.current_profile_id()::text
     and exists (
       select 1 from public.conversations c
       where c.id::text = (storage.foldername(name))[1]
-        and (c.participant_one_id = auth.uid() or c.participant_two_id = auth.uid())
+        and (c.participant_one_id = public.current_profile_id() or c.participant_two_id = public.current_profile_id())
     )
   );
 
