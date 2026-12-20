@@ -8,6 +8,10 @@ import {
   Ban,
   ExternalLink,
   Film,
+  Forward,
+  MoreVertical,
+  Reply,
+  Trash2,
   Flag,
   ImagePlus,
   MessageSquare,
@@ -72,6 +76,10 @@ export function CommunityPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(() => searchParams.get('conversation'));
   const [messages, setMessages] = useState<Message[]>([]);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
+  const [messageActionId, setMessageActionId] = useState<string | null>(null);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [messageInput, setMessageInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -176,6 +184,14 @@ export function CommunityPage() {
             (c.participant_two_id === user.id && c.participant_one_id === peerId),
         );
         if (existing) {
+          if (existing.participant_one_id === user.id) {
+            await supabase.from('conversations').update({ participant_one_hidden_at: null }).eq('id', existing.id);
+          } else {
+            await supabase.from('conversations').update({ participant_two_hidden_at: null }).eq('id', existing.id);
+          }
+          setConversations((prev) => prev.map((conversation) => conversation.id === existing.id
+            ? { ...conversation, participant_one_hidden_at: null, participant_two_hidden_at: null }
+            : conversation));
           setActiveConversationId(existing.id);
           setTab('messages');
           setSearchParams({ tab: 'messages', conversation: existing.id }, { replace: true });
@@ -258,6 +274,10 @@ export function CommunityPage() {
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeConversationId}` }, (payload) => {
+        const updated = payload.new as Message;
+        setMessages((prev) => prev.map((message) => message.id === updated.id ? updated : message));
+      })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         if (payload?.userId === user?.id) return;
         setPeerTyping(payload?.typing === true);
@@ -362,7 +382,9 @@ export function CommunityPage() {
         attachment_url: gif.url,
         attachment_provider: 'klipy',
         attachment_slug: gif.slug,
+        reply_to_message_id: replyingTo?.id || null,
       });
+      setReplyingTo(null);
       if (messageError) throw messageError;
       setShowGifPicker(false);
       setGifQuery('');
@@ -481,6 +503,7 @@ export function CommunityPage() {
         attachment_mime_type: file.type,
         attachment_name: file.name,
         attachment_size: file.size,
+        reply_to_message_id: replyingTo?.id || null,
       });
       if (messageError) {
         await supabase.storage.from('chat-media').remove([path]);
@@ -612,9 +635,11 @@ export function CommunityPage() {
         conversation_id: activeConversationId,
         sender_id: user.id,
         content: text,
+        reply_to_message_id: replyingTo?.id || null,
       });
       if (sendErr) throw sendErr;
       setMessageInput('');
+      setReplyingTo(null);
       if (typingChannelRef.current && user?.id) {
         void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
       }
@@ -638,7 +663,84 @@ export function CommunityPage() {
     });
   }, [studentQuery, students]);
 
+  const visibleConversations = useMemo(() => conversations.filter((conversation) => (
+    conversation.participant_one_id === user?.id
+      ? !conversation.participant_one_hidden_at
+      : !conversation.participant_two_hidden_at
+  )), [conversations, user?.id]);
+
   const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
+
+  const handleDeleteMessage = async (message: Message) => {
+    if (!supabase || !user?.id || message.sender_id !== user.id || message.is_deleted) return;
+    const deletedAt = new Date().toISOString();
+    const { error: deleteError } = await supabase.from('messages').update({
+      is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
+      attachment_path: null, attachment_mime_type: null, attachment_name: null, attachment_size: null,
+      attachment_url: null, attachment_provider: null, attachment_slug: null,
+    }).eq('id', message.id).eq('sender_id', user.id).eq('is_deleted', false);
+    if (deleteError) { setError(deleteError.message); return; }
+    if (message.attachment_path) await supabase.storage.from('chat-media').remove([message.attachment_path]);
+    setMessages((prev) => prev.map((item) => item.id === message.id ? {
+      ...item, is_deleted: true, deleted_at: deletedAt, deleted_by: user.id, content: '', message_type: 'text',
+      attachment_path: null, attachment_mime_type: null, attachment_name: null, attachment_size: null,
+      attachment_url: null, attachment_provider: null, attachment_slug: null,
+    } : item));
+    setMessageActionId(null);
+  };
+
+  const handleDeleteChat = async () => {
+    if (!supabase || !user?.id || !activeConversation) return;
+    if (!window.confirm('Delete this chat from your inbox? The other person will still have their messages.')) return;
+    const hiddenField = activeConversation.participant_one_id === user.id ? 'participant_one_hidden_at' : 'participant_two_hidden_at';
+    const hiddenAt = new Date().toISOString();
+    const { error: hideError } = await supabase.from('conversations').update({ [hiddenField]: hiddenAt }).eq('id', activeConversation.id);
+    if (hideError) { setError(hideError.message); return; }
+    setConversations((prev) => prev.map((conversation) => conversation.id === activeConversation.id ? { ...conversation, [hiddenField]: hiddenAt } : conversation));
+    setChatMenuOpen(false);
+    setActiveConversationId(null);
+    setSearchParams({ tab: 'messages' }, { replace: true });
+  };
+
+  const handleForwardMessage = async (targetConversationId: string) => {
+    if (!supabase || !user?.id || !forwardingMessage || forwardingMessage.is_deleted) return;
+    const source = forwardingMessage;
+    setSendingMsg(true);
+    setError(null);
+    try {
+      let attachmentPath: string | null = null;
+      let attachmentMimeType = source.attachment_mime_type || null;
+      let attachmentName = source.attachment_name || null;
+      let attachmentSize = source.attachment_size || null;
+      if (source.message_type === 'image' && source.attachment_path) {
+        const { data: blob, error: downloadError } = await supabase.storage.from('chat-media').download(source.attachment_path);
+        if (downloadError || !blob) throw downloadError || new Error('Unable to read the original image.');
+        attachmentMimeType = blob.type || attachmentMimeType || 'image/jpeg';
+        attachmentName = attachmentName || 'Forwarded image';
+        attachmentSize = blob.size;
+        const extension = attachmentName.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
+        attachmentPath = `${targetConversationId}/${user.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('chat-media').upload(attachmentPath, blob, { contentType: attachmentMimeType, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const { error: forwardError } = await supabase.from('messages').insert({
+        conversation_id: targetConversationId, sender_id: user.id, content: source.content,
+        message_type: source.message_type || 'text', attachment_path: attachmentPath,
+        attachment_mime_type: attachmentMimeType, attachment_name: attachmentName, attachment_size: attachmentSize,
+        attachment_url: source.message_type === 'gif' ? source.attachment_url : null,
+        attachment_provider: source.message_type === 'gif' ? source.attachment_provider : null,
+        attachment_slug: source.message_type === 'gif' ? source.attachment_slug : null,
+        forwarded_from_message_id: source.id,
+      });
+      if (forwardError) {
+        if (attachmentPath) await supabase.storage.from('chat-media').remove([attachmentPath]);
+        throw forwardError;
+      }
+      setForwardingMessage(null);
+      setMessageActionId(null);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to forward message'); }
+    finally { setSendingMsg(false); }
+  };
   const activePeer =
     activeConversation && user?.id
       ? activeConversation.participant_one_id === user.id
