@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { AccessToken } from 'npm:livekit-server-sdk@2.20.1';
+import { AccessToken } from 'https://esm.sh/livekit-server-sdk@2.20.1';
 
 const allowedOrigins = (Deno.env.get('LIVEKIT_ALLOWED_ORIGINS') ?? Deno.env.get('ADMIN_ALLOWED_ORIGINS') ?? '')
   .split(',')
