@@ -109,6 +109,29 @@ export function CommunityPage() {
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => {
+    const dismissPopovers = (event: PointerEvent) => {
+      if ((event.target as HTMLElement | null)?.closest('[data-chat-popover]')) return;
+      setShowEmojiPicker(false);
+      setShowGifPicker(false);
+      setReactionPickerMessageId(null);
+      setChatMenuOpen(false);
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setShowEmojiPicker(false);
+      setShowGifPicker(false);
+      setReactionPickerMessageId(null);
+      setChatMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', dismissPopovers);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissPopovers);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, []);
+
   // Filters & drafts
   const [studentQuery, setStudentQuery] = useState('');
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
@@ -1271,7 +1294,7 @@ export function CommunityPage() {
                       </div>
                     </div>
                     <div id="direct-chat-call-controls" className="ml-auto flex shrink-0 items-center gap-1" />
-                    <div className="relative shrink-0">
+                    <div data-chat-popover className="relative shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
                       {chatMenuOpen && <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl">
                         <button type="button" onClick={() => void handleDeleteChat()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
@@ -1341,7 +1364,7 @@ export function CommunityPage() {
                                     {emoji} {summary.count}
                                   </button>
                                 ))}
-                                <div className="relative">
+                                <div data-chat-popover className="relative">
                                   <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full px-2 py-1 text-xs opacity-70 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
                                   {reactionPickerMessageId === msg.id && (
                                     <div className="absolute bottom-full left-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg">
@@ -1385,7 +1408,7 @@ export function CommunityPage() {
                       <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
                     <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-                    <div className="relative shrink-0">
+                    <div data-chat-popover className="relative shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-4 w-4" />
                       </Button>
@@ -1407,7 +1430,7 @@ export function CommunityPage() {
                       </Button>
                       {showGifPicker && (
                         <Dialog open={showGifPicker} onOpenChange={setShowGifPicker}>
-                          <DialogContent className="fixed left-1/2 top-1/2 z-[90] flex max-h-[min(82dvh,680px)] w-[calc(100vw-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-0 shadow-2xl">
+                          <DialogContent data-chat-popover className="fixed left-1/2 top-1/2 z-[90] flex max-h-[min(82dvh,680px)] w-[calc(100vw-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-0 shadow-2xl">
                             <DialogHeader className="shrink-0 border-b border-neutral-100 px-4 py-3 text-left sm:px-5">
                               <DialogTitle className="text-base">Find a GIF</DialogTitle>
                               <DialogDescription className="text-xs">Search and tap a GIF to send it in this chat.</DialogDescription>
