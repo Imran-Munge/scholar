@@ -171,7 +171,6 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName }: 
         caller_id: userId,
         callee_id: peerId,
         call_type: callType,
-        status: 'ringing',
         room_name: crypto.randomUUID(),
       })
       .select('*')
