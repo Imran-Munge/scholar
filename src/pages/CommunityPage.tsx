@@ -1473,7 +1473,7 @@ export function CommunityPage() {
                         <Smile className="h-5 w-5" />
                       </Button>
                       {showEmojiPicker && (
-                        <div className="absolute bottom-full left-0 z-30 mb-1 grid w-48 grid-cols-8 gap-0.5 bg-white/95 p-1">
+                        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-[100] grid max-h-[min(45dvh,320px)] w-[min(288px,calc(100vw-1rem))] grid-cols-8 gap-0.5 overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl [-webkit-overflow-scrolling:touch]">
                           {['😀','😃','😄','😁','😆','😂','🤣','😊','😍','🥰','😘','😎','🥳','😭','😢','😮','🤔','🙏','👏','🙌','👍','👎','❤️','🔥','✨','💯','🎉','💪','🤝','💡','📚','🚀'].map((emoji) => (
                             <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); }} className="rounded p-1 text-lg hover:bg-neutral-100" aria-label={`Insert ${emoji}`}>{emoji}</button>
                           ))}
