@@ -1349,7 +1349,7 @@ export function CommunityPage() {
                       </div>
                     </div>
                     <div id="direct-chat-call-controls" className="ml-auto flex shrink-0 items-center gap-1" />
-                    <div data-chat-popover className="relative order-3 shrink-0">
+                    <div data-chat-popover className="relative shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
                       {chatMenuOpen && <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl">
                         <button type="button" onClick={() => void handleDeleteChat()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
@@ -1360,7 +1360,7 @@ export function CommunityPage() {
                   <CardContent ref={chatScrollRef} onScroll={(event) => {
                     const el = event.currentTarget;
                     shouldAutoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-                  }} className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-y-contain overflow-x-hidden overflow-y-auto space-y-0 bg-white p-0 [webkit-overflow-scrolling:touch]">
+                  }} className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-y-contain overflow-x-hidden overflow-y-auto space-y-0 bg-white p-0 [-webkit-overflow-scrolling:touch]">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1468,7 +1468,7 @@ export function CommunityPage() {
                       <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
                     <div className="flex min-w-0 items-center gap-1.5 px-1 py-1 sm:gap-2">
-                    <div data-chat-popover className="relative shrink-0">
+                    <div data-chat-popover className="relative order-3 shrink-0">
                       <Button type="button" size="icon" variant="ghost" className="h-11 w-11 rounded-full touch-manipulation" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-5 w-5" />
                       </Button>
