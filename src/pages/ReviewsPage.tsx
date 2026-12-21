@@ -104,24 +104,21 @@ function ReviewsContent() {
     setLoadError(null);
     try {
       let timeoutId: number | undefined;
-      let result: Awaited<ReturnType<typeof supabase.from>>;
-      try {
-        result = await Promise.race([
-          supabase
-            .from('student_reviews')
-            .select(REVIEW_COLUMNS)
-            .order('created_at', { ascending: false }),
-          new Promise<never>((_, reject) => {
-            timeoutId = window.setTimeout(
-              () => reject(new Error('Reviews request timed out after 15 seconds.')),
-              15_000,
-            );
-          }),
-        ]);
-      } finally {
+      const result = await Promise.race([
+        supabase
+          .from('student_reviews')
+          .select(REVIEW_COLUMNS)
+          .order('created_at', { ascending: false }),
+        new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(
+            () => reject(new Error('Reviews request timed out after 15 seconds.')),
+            15_000,
+          );
+        }),
+      ]).finally(() => {
         if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-      }
-      const { data, error } = result as any;
+      });
+      const { data, error } = result;
 
       if (error) {
         console.error('Unable to load public student reviews:', error);
@@ -136,7 +133,11 @@ function ReviewsContent() {
       setReviews((data || []) as StudentReview[]);
     } catch (error) {
       console.error('Unable to load public student reviews:', error);
-      setLoadError('Reviews could not be loaded. Please try again.');
+      setLoadError(
+        error instanceof Error && error.message.toLowerCase().includes('timed out')
+          ? 'The reviews server is taking too long to respond. Check your connection and try again.'
+          : 'Reviews could not be loaded. Please try again.',
+      );
     } finally {
       setLoading(false);
     }
