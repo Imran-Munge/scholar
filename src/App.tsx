@@ -4,8 +4,9 @@ import { ClerkProvider, HandleSSOCallback } from '@clerk/react';
 import { AuthProvider } from '@/src/contexts/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute } from '@/src/components/auth/ProtectedRoute';
 import { Seo } from '@/src/components/seo/Seo';
+import { LoginPage } from '@/src/pages/auth/LoginPage';
 
-const LoginPage = lazy(() => import('@/src/pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+
 const SignupPage = lazy(() => import('@/src/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
 const ForgotPasswordPage = lazy(() => import('@/src/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('@/src/pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
