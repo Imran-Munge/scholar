@@ -442,9 +442,10 @@ export function CommunityPage() {
     if (!supabase || !user?.id || !activeConversationId) return;
     setSendingMsg(true);
     setError(null);
+    let optimisticId: string | null = null;
     try {
       const conversationId = activeConversationId;
-      const optimisticId = 'optimistic-' + crypto.randomUUID();
+      optimisticId = 'optimistic-' + crypto.randomUUID();
       const optimisticMessage = {
         id: optimisticId,
         conversation_id: conversationId,
@@ -476,7 +477,7 @@ export function CommunityPage() {
       if (messageError) throw messageError;
       if (data) setMessages((prev) => [...prev.filter((message) => message.id !== optimisticId && message.id !== data.id), data as Message]);
     } catch (err) {
-      setMessages((prev) => prev.filter((message) => !message.id.startsWith('optimistic-')));
+      if (optimisticId) setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
       setError(formatChatError(err, 'Unable to send GIF'));
     } finally {
       setSendingMsg(false);
@@ -1383,7 +1384,6 @@ export function CommunityPage() {
                               ) : msg.message_type === 'image' && attachmentUrls[msg.id] ? (
                                 <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
                                   <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full object-contain" />
-                                  <span className="mt-1 block text-xs underline">{msg.attachment_name || 'Open image'}</span>
                                 </a>
                               ) : (
                                 <p className="whitespace-pre-wrap leading-snug">{msg.content}</p>
