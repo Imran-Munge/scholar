@@ -443,8 +443,11 @@ export function CommunityPage() {
     setSendingMsg(true);
     setError(null);
     try {
-      const { error: messageError } = await supabase.from('messages').insert({
-        conversation_id: activeConversationId,
+      const conversationId = activeConversationId;
+      const optimisticId = 'optimistic-' + crypto.randomUUID();
+      const optimisticMessage = {
+        id: optimisticId,
+        conversation_id: conversationId,
         sender_id: user.id,
         content: gif.title.trim() || 'GIF',
         message_type: 'gif',
@@ -452,12 +455,26 @@ export function CommunityPage() {
         attachment_provider: 'klipy',
         attachment_slug: gif.slug,
         reply_to_message_id: replyingTo?.id || null,
-      });
-      if (messageError) throw messageError;
+        created_at: new Date().toISOString(),
+        is_deleted: false,
+      } as Message;
+      setMessages((prev) => [...prev, optimisticMessage]);
       setReplyingTo(null);
       setShowGifPicker(false);
       setGifQuery('');
       setGifResults([]);
+      const { data, error: messageError } = await supabase.from('messages').insert({
+        conversation_id: conversationId,
+        sender_id: user.id,
+        content: gif.title.trim() || 'GIF',
+        message_type: 'gif',
+        attachment_url: gif.url,
+        attachment_provider: 'klipy',
+        attachment_slug: gif.slug,
+        reply_to_message_id: replyingTo?.id || null,
+      }).select('*').single();
+      if (messageError) throw messageError;
+      if (data) setMessages((prev) => [...prev.filter((message) => message.id !== optimisticId && message.id !== data.id), data as Message]);
     } catch (err) {
       setError(formatChatError(err, 'Unable to send GIF'));
     } finally {
@@ -696,25 +713,48 @@ export function CommunityPage() {
 
   const handleSendDirectMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase || !user?.id || !activeConversationId) return;
+    if (!supabase || !user?.id || !activeConversationId || sendingMsg) return;
     const text = messageInput.trim();
     if (!text) return;
-    setSendingMsg(true);
+
+    const conversationId = activeConversationId;
+    const replyId = replyingTo?.id || null;
+    const optimisticId = 'optimistic-' + crypto.randomUUID();
+    const optimisticMessage = {
+      id: optimisticId,
+      conversation_id: conversationId,
+      sender_id: user.id,
+      content: text,
+      message_type: 'text',
+      reply_to_message_id: replyId,
+      created_at: new Date().toISOString(),
+      is_deleted: false,
+    } as Message;
+
+    // Render immediately; persist and reconcile with Realtime.
+    setMessages((prev) => [...prev, optimisticMessage]);
+    setMessageInput('');
+    setReplyingTo(null);
     setError(null);
+    setSendingMsg(true);
+    if (typingChannelRef.current) {
+      void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
+    }
+
     try {
-      const { error: sendErr } = await supabase.from('messages').insert({
-        conversation_id: activeConversationId,
+      const { data, error: sendErr } = await supabase.from('messages').insert({
+        conversation_id: conversationId,
         sender_id: user.id,
         content: text,
-        reply_to_message_id: replyingTo?.id || null,
-      });
+        reply_to_message_id: replyId,
+      }).select('*').single();
       if (sendErr) throw sendErr;
-      setMessageInput('');
-      setReplyingTo(null);
-      if (typingChannelRef.current && user?.id) {
-        void typingChannelRef.current.send({ type: 'broadcast', event: 'typing', payload: { userId: user.id, typing: false } });
+      if (data) {
+        setMessages((prev) => [...prev.filter((message) => message.id !== optimisticId && message.id !== data.id), data as Message]);
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
+      setMessageInput((current) => current || text);
       setError(formatChatError(err, 'Unable to send message'));
     } finally {
       setSendingMsg(false);
@@ -1302,7 +1342,7 @@ export function CommunityPage() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-1 bg-white px-1 py-1">
+                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-0 bg-white p-0">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1320,11 +1360,7 @@ export function CommunityPage() {
                             className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
-                              className={`w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words rounded-xl px-2.5 py-1.5 text-[13px] ${
-                                isMine
-                                  ? 'bg-neutral-900 text-white'
-                                  : 'bg-white border border-neutral-200 text-neutral-950'
-                              }`}
+                              className="w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words text-[13px] text-neutral-950"
                             >
                               {msg.is_deleted ? (
                                 <p className="italic text-neutral-400">This message was deleted</p>
@@ -1332,7 +1368,7 @@ export function CommunityPage() {
                                 <>
                                   {msg.reply_to_message_id && (() => {
                                     const replied = messages.find((item) => item.id === msg.reply_to_message_id);
-                                    return <div className={`mb-2 rounded-lg border-l-2 px-2 py-1 text-xs ${isMine ? 'border-white/50 bg-white/10' : 'border-neutral-400 bg-neutral-100'}`}>
+                                    return <div className="mb-1 border-l border-neutral-300 pl-2 text-xs text-neutral-500">
                                       <p className="font-semibold">{replied?.sender_id === user?.id ? 'You' : activePeer?.name || 'Reply'}</p>
                                       <p className="line-clamp-2">{!replied || replied.is_deleted ? 'This message was deleted' : replied.content || (replied.message_type === 'image' ? 'Photo' : 'Attachment')}</p>
                                     </div>;
@@ -1340,8 +1376,8 @@ export function CommunityPage() {
                                   {msg.forwarded_from_message_id && <p className={`mb-1 text-[10px] italic ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Forwarded</p>}
                                   {msg.message_type === 'gif' && msg.attachment_url ? (
                                 <div className="space-y-1">
-                                  <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
-                                  <p className={`text-[10px] ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Powered by KLIPY</p>
+                                  <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full object-contain" />
+
                                 </div>
                               ) : msg.message_type === 'image' && attachmentUrls[msg.id] ? (
                                 <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
@@ -1349,7 +1385,7 @@ export function CommunityPage() {
                                   <span className="mt-1 block text-xs underline">{msg.attachment_name || 'Open image'}</span>
                                 </a>
                               ) : (
-                                <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                                <p className="whitespace-pre-wrap leading-snug">{msg.content}</p>
                               )}
                                 </>
                               )}
@@ -1382,9 +1418,7 @@ export function CommunityPage() {
                                 {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete for everyone</button>}
                               </div>}
                               <p
-                                className={`mt-0.5 text-[10px] tabular-nums ${
-                                  isMine ? 'text-neutral-300' : 'text-neutral-400'
-                                }`}
+                                className="mt-0.5 text-[10px] tabular-nums text-neutral-400"
                               >
                                 {formatDateTime(msg.created_at)}
                               </p>
