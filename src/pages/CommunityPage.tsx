@@ -102,6 +102,11 @@ export function CommunityPage() {
   const [gifResults, setGifResults] = useState<Array<{ slug: string; title: string; url: string }>>([]);
   const [gifLoading, setGifLoading] = useState(false);
   const [gifError, setGifError] = useState<string | null>(null);
+  const [emojiQuery, setEmojiQuery] = useState('');
+  const [recentGifs, setRecentGifs] = useState<Array<{ slug: string; title: string; url: string }>>(() => {
+    try { return JSON.parse(localStorage.getItem('backbench:recent-gifs') || '[]') as Array<{ slug: string; title: string; url: string }>; }
+    catch { return []; }
+  });
   const [messageReactions, setMessageReactions] = useState<Array<{ id: string; message_id: string; user_id: string; emoji: string }>>([]);
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
   const [peerTyping, setPeerTyping] = useState(false);
@@ -462,6 +467,11 @@ export function CommunityPage() {
         is_deleted: false,
       } as Message;
       setMessages((prev) => [...prev, optimisticMessage]);
+      setRecentGifs((previous) => {
+        const next = [gif, ...previous.filter((item) => item.slug !== gif.slug)].slice(0, 12);
+        try { localStorage.setItem('backbench:recent-gifs', JSON.stringify(next)); } catch { /* Storage may be unavailable. */ }
+        return next;
+      });
       setReplyingTo(null);
       setShowGifPicker(false);
       setGifQuery('');
@@ -494,11 +504,6 @@ export function CommunityPage() {
       return;
     }
     const query = gifQuery.trim();
-    if (!query) {
-      setGifResults([]);
-      setGifError(null);
-      return;
-    }
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setGifLoading(true);
@@ -507,13 +512,14 @@ export function CommunityPage() {
         const params = new URLSearchParams({
           page: '1',
           per_page: '24',
-          q: query,
+          ...(query ? { q: query } : {}),
           customer_id: user?.id || 'backbench',
           locale: 'in',
           content_filter: 'high',
           format_filter: 'gif',
         });
-        const response = await fetch(`https://api.klipy.com/api/v1/${encodeURIComponent(appKey)}/gifs/search?${params.toString()}`, {
+        const endpoint = query ? 'search' : 'trending';
+        const response = await fetch(`https://api.klipy.com/api/v1/${encodeURIComponent(appKey)}/gifs/${endpoint}?${params.toString()}`, {
           signal: controller.signal,
           headers: { Accept: 'application/json' },
         });
@@ -554,7 +560,7 @@ export function CommunityPage() {
           }];
         });
         setGifResults(results);
-        if (!results.length) setGifError('No GIF results found. Try another search.');
+        if (!results.length && query) setGifError('No GIF results found. Try another search.');
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
         setGifError(err instanceof Error ? err.message : 'Unable to search GIFs.');
@@ -1473,10 +1479,18 @@ export function CommunityPage() {
                         <Smile className="h-5 w-5" />
                       </Button>
                       {showEmojiPicker && (
-                        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-[100] grid max-h-[min(45dvh,320px)] w-[min(288px,calc(100vw-1rem))] grid-cols-8 gap-0.5 overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl [-webkit-overflow-scrolling:touch]">
-                          {['😀','😃','😄','😁','😆','😂','🤣','😊','😍','🥰','😘','😎','🥳','😭','😢','😮','🤔','🙏','👏','🙌','👍','👎','❤️','🔥','✨','💯','🎉','💪','🤝','💡','📚','🚀'].map((emoji) => (
-                            <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); }} className="rounded p-1 text-lg hover:bg-neutral-100" aria-label={`Insert ${emoji}`}>{emoji}</button>
-                          ))}
+                        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-[100] flex max-h-[min(55dvh,420px)] w-[min(320px,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl">
+                          <div className="relative mb-2 shrink-0">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                            <Input autoFocus value={emojiQuery} onChange={(event) => setEmojiQuery(event.target.value)} placeholder="Search emojis…" aria-label="Search emojis" className="h-9 rounded-lg pl-9 text-sm" />
+                          </div>
+                          <div className="grid min-h-0 grid-cols-8 gap-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+                            {[
+                              ['😀','grinning'],['😃','smiley'],['😄','smile'],['😁','grin'],['😆','laugh'],['😅','sweat smile'],['🤣','rofl'],['😂','joy tears'],['🙂','slight smile'],['🙃','upside down'],['😉','wink'],['😊','blush'],['😍','heart eyes'],['🥰','hearts'],['😘','kiss'],['😗','kiss'],['😎','cool'],['🤓','nerd'],['🥳','party'],['😭','sob'],['😢','cry'],['😡','angry'],['🤬','rage'],['😱','scream'],['🤔','think'],['🤫','shush'],['🤗','hug'],['🫡','salute'],['🙏','pray'],['👏','clap'],['🙌','celebrate'],['👍','thumbs up'],['👎','thumbs down'],['❤️','heart'],['🧡','orange heart'],['💛','yellow heart'],['💚','green heart'],['💙','blue heart'],['💜','purple heart'],['🖤','black heart'],['💔','broken heart'],['🔥','fire'],['✨','sparkles'],['⭐','star'],['🌟','glowing star'],['💯','hundred'],['🎉','party popper'],['🎊','confetti'],['💪','strong'],['🤝','handshake'],['💡','idea'],['📚','books'],['🚀','rocket'],['💻','laptop'],['🎓','graduation'],['☕','coffee'],['🍕','pizza'],['🍔','burger'],['🍟','fries'],['🍰','cake'],['⚽','football'],['🏏','cricket'],['🎮','gaming'],['🎵','music'],['🌈','rainbow'],['☀️','sun'],['🌙','moon'],['🐶','dog'],['🐱','cat'],['🐼','panda'],['🦋','butterfly'],['🌸','flower'],['🍀','clover'],['💐','bouquet'],['🎁','gift'],['🏆','trophy'],['🥇','medal'],['💸','money'],['💰','cash'],['👀','eyes'],['💬','speech'],['✅','check'],['❌','cross'],['⚡','lightning'],['💤','sleep'],['🤦','facepalm'],['🤷','shrug'],['🫶','heart hands'],['🫠','melting'],['🥹','holding tears'],['😴','sleeping'],['🤯','mind blown'],['🤩','star struck'],['😇','angel'],['🤢','nauseated'],['🥶','cold'],['🥵','hot']
+                            ].filter(([emoji, name]) => !emojiQuery.trim() || (emoji + ' ' + name).toLowerCase().includes(emojiQuery.trim().toLowerCase())).map(([emoji, name]) => (
+                              <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); setEmojiQuery(''); }} className="flex min-h-9 items-center justify-center rounded-lg text-xl hover:bg-neutral-100 active:bg-neutral-200" aria-label={`Insert ${name}`} title={name}>{emoji}</button>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -1502,7 +1516,16 @@ export function CommunityPage() {
                               </div>
                             </div>
                             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
-                              {gifLoading && <p className="py-4 text-center text-sm text-neutral-500">Searching GIFs…</p>}
+                              {!gifQuery.trim() && recentGifs.length > 0 && (
+                                <section className="mb-3">
+                                  <p className="mb-2 px-0.5 text-xs font-semibold text-neutral-600">Recently used</p>
+                                  <div className="grid grid-cols-3 gap-1.5">
+                                    {recentGifs.map((gif) => <button key={gif.slug} type="button" onClick={() => void handleSendGif(gif)} disabled={sendingMsg} className="group relative min-h-16 overflow-hidden rounded-md bg-neutral-100 text-left disabled:opacity-50" aria-label={`Send recently used GIF: ${gif.title}`}><img src={gif.url} alt={gif.title} loading="lazy" className="aspect-[4/3] h-full w-full object-cover" /><span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 pb-2 pt-5 text-[11px] text-white">{gif.title}</span></button>)}
+                                  </div>
+                                </section>
+                              )}
+                              <p className="mb-2 px-0.5 text-xs font-semibold text-neutral-600">{gifQuery.trim() ? 'Search results' : 'Trending GIFs'}</p>
+                              {gifLoading && <p className="py-4 text-center text-sm text-neutral-500">{gifQuery.trim() ? 'Searching GIFs…' : 'Loading GIFs…'}</p>}
                               {gifError && <p role="alert" className="py-4 text-center text-sm text-red-600">{gifError}</p>}
                               {!gifLoading && !gifError && gifQuery.trim() && gifResults.length === 0 && <p className="py-8 text-center text-sm text-neutral-500">No GIFs found. Try another search.</p>}
                               <div className="grid grid-cols-3 gap-1.5">
