@@ -137,7 +137,9 @@ export function CommunityPage() {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commModalOpen, setCommModalOpen] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const messageTouchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const isAdmin = hasPermission('admin.content.moderate');
 
@@ -606,8 +608,19 @@ export function CommunityPage() {
   };
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+    const container = chatScrollRef.current;
+    if (!container || !shouldAutoScrollRef.current) return;
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  }, [messages.length, peerTyping]);
+
+  useEffect(() => {
+    shouldAutoScrollRef.current = true;
+    const frame = requestAnimationFrame(() => {
+      const container = chatScrollRef.current;
+      if (container) container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeConversationId]);
 
   const commForm = useForm<z.infer<typeof communitySchema>>({
     resolver: zodResolver(communitySchema) as never,
@@ -1344,7 +1357,10 @@ export function CommunityPage() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto space-y-0 bg-white p-0">
+                  <CardContent ref={chatScrollRef} onScroll={(event) => {
+                    const el = event.currentTarget;
+                    shouldAutoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                  }} className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-y-contain overflow-x-hidden overflow-y-auto space-y-0 bg-white p-0 [-webkit-overflow-scrolling:touch]">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1356,8 +1372,18 @@ export function CommunityPage() {
                           <div
                             key={msg.id}
                             onContextMenu={(event) => { event.preventDefault(); setMessageActionId(msg.id); }}
-                            onTouchStart={() => { longPressTimerRef.current = setTimeout(() => setMessageActionId(msg.id), 500); }}
-                            onTouchEnd={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
+                            onTouchStart={(event) => {
+                              messageTouchStartRef.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+                              longPressTimerRef.current = setTimeout(() => setMessageActionId(msg.id), 500);
+                            }}
+                            onTouchEnd={(event) => {
+                              if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                              const start = messageTouchStartRef.current;
+                              const dx = start ? event.changedTouches[0].clientX - start.x : 0;
+                              const dy = start ? event.changedTouches[0].clientY - start.y : 0;
+                              if (dx > 64 && Math.abs(dx) > Math.abs(dy) * 1.3 && !msg.is_deleted) setReplyingTo(msg);
+                              messageTouchStartRef.current = null;
+                            }}
                             onTouchMove={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
                             className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
@@ -1431,21 +1457,20 @@ export function CommunityPage() {
                     {peerTyping && (
                       <p className="px-2 text-xs text-neutral-500" aria-live="polite">{activePeer?.name || 'Peer'} is typing…</p>
                     )}
-                    <div ref={messagesEndRef} />
-                  </CardContent>
+                   </CardContent>
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-100 bg-white px-1 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-100 bg-white px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
                   >
                     {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
                       <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
                       <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
-                    <div className="flex min-w-0 items-center gap-0.5">
-                    <div data-chat-popover className="relative shrink-0">
-                      <Button type="button" size="icon" variant="ghost" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
-                        <Smile className="h-4 w-4" />
+                    <div className="flex min-w-0 items-center gap-1.5 px-1 py-1 sm:gap-2">
+                    <div data-chat-popover className="relative order-3 shrink-0">
+                      <Button type="button" size="icon" variant="ghost" className="h-11 w-11 rounded-full touch-manipulation" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
+                        <Smile className="h-5 w-5" />
                       </Button>
                       {showEmojiPicker && (
                         <div className="absolute bottom-full left-0 z-30 mb-1 grid w-48 grid-cols-8 gap-0.5 bg-white/95 p-1">
@@ -1455,13 +1480,13 @@ export function CommunityPage() {
                         </div>
                       )}
                     </div>
-                    <label className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100" title="Attach image or GIF">
+                    <label className="order-1 inline-flex h-11 w-11 shrink-0 touch-manipulation cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 active:bg-neutral-200" title="Attach image" aria-label="Attach image">
                       <ImagePlus className="h-4 w-4" />
                       <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
                     </label>
-                    <div className="relative shrink-0">
-                      <Button type="button" size="icon" variant="ghost" aria-label="Search GIFs" onClick={() => setShowGifPicker((open) => !open)} disabled={sendingMsg}>
-                        <Film className="h-4 w-4" />
+                    <div className="relative order-4 shrink-0">
+                      <Button type="button" size="icon" variant="ghost" className="h-11 w-11 shrink-0 rounded-full touch-manipulation" aria-label="Search GIFs" onClick={() => setShowGifPicker((open) => !open)} disabled={sendingMsg}>
+                        <Film className="h-5 w-5" />
                       </Button>
                       {showGifPicker && (
                         <Dialog open={showGifPicker} onOpenChange={setShowGifPicker}>
@@ -1495,7 +1520,7 @@ export function CommunityPage() {
                       )}
                     </div>
                     <Input
-                      className="h-9 min-w-0 flex-1 basis-0 rounded-lg px-2.5 text-sm"
+                      className="order-2 h-11 min-w-0 flex-1 basis-0 rounded-full border-neutral-200 bg-neutral-50 px-4 text-base focus-visible:ring-1"
                       value={messageInput}
                       onChange={(e) => {
                         const nextValue = e.target.value;
@@ -1511,10 +1536,9 @@ export function CommunityPage() {
                       placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
-                    <Button type="submit" size="sm" className="h-9 min-w-9 shrink-0 rounded-lg px-2.5" disabled={sendingMsg || !messageInput.trim()}>
-                      <Send className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Send</span>
-                    </Button>
+                    <Button type="submit" size="icon" className="order-5 h-11 w-11 min-w-11 shrink-0 rounded-full touch-manipulation" aria-label="Send message" disabled={sendingMsg || !messageInput.trim()}>
+                      <Send className="h-4 w-4" />
+                     </Button>
                     </div>
                   </form>
                 </>
