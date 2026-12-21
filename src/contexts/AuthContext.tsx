@@ -265,7 +265,11 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const { error: bootstrapError } = await supabaseClient.functions.invoke('bootstrap-super-admin');
+      const { error: bootstrapError } = await withRequestTimeout(
+        supabaseClient.functions.invoke('bootstrap-super-admin'),
+        10_000,
+        'Owner administration bootstrap timed out.',
+      );
       setOwnerBootstrapError(
         bootstrapError
           ? 'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.'
@@ -503,11 +507,15 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const origin = window.location.origin;
-    const { error } = await signIn.sso({
-      strategy: 'oauth_google',
-      redirectUrl: `${origin}/home`,
-      redirectCallbackUrl: `${origin}/sso-callback`,
-    });
+    const { error } = await withRequestTimeout(
+      signIn.sso({
+        strategy: 'oauth_google',
+        redirectUrl: `${origin}/home`,
+        redirectCallbackUrl: `${origin}/sso-callback`,
+      }),
+      20_000,
+      'Google sign-in is taking too long. Check your connection and try again.',
+    );
     if (error) {
       throw new Error(error.message || error.longMessage || 'Unable to start Google sign-in');
     }
