@@ -71,13 +71,25 @@ function throwClerkError(error: any, fallback: string): void {
   if (error) throw new Error(error.message || fallback);
 }
 
+function withRequestTimeout<T>(request: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timeoutId: number | undefined;
+  return Promise.race([
+    request,
+    new Promise<never>((_, reject) => {
+      timeoutId = window.setTimeout(() => reject(new Error(message)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+  });
+}
+
 function isTransientNetworkError(error: unknown): boolean {
   const candidate = error as { message?: unknown; status?: unknown } | null;
   const message = String(candidate?.message ?? error ?? '').toLowerCase();
   const status = Number(candidate?.status ?? 0);
 
   return (
-    /load failed|failed to fetch|networkerror|network request failed|fetch failed|timed out|timeout/.test(message) ||
+    /load failed|failed to fetch|networkerror|network request failed|fetch failed|timed out|timeout|aborted|aborterror/.test(message) ||
     status === 408 ||
     status === 429 ||
     status >= 500
@@ -92,7 +104,21 @@ async function retryTransientSupabaseRequest<T extends { error: { message?: stri
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      const result = await operation();
+      let timeoutId: number | undefined;
+      let result: T;
+      try {
+        result = await Promise.race([
+          Promise.resolve(operation()),
+          new Promise<never>((_, reject) => {
+            timeoutId = window.setTimeout(
+              () => reject(new Error('Supabase request timed out after 12 seconds.')),
+              12_000,
+            );
+          }),
+        ]);
+      } finally {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      }
       lastResult = result;
       if (!result.error || !isTransientNetworkError(result.error) || attempt === 4) {
         return result;
@@ -426,7 +452,11 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async (email: string, password: string): Promise<{ needsEmailCode: boolean }> => {
     const clerkSignIn = signInResource?.signIn;
     if (!clerkSignIn?.password) throw new Error('Sign in is still loading.');
-    const { error } = await clerkSignIn.password({ emailAddress: email, password });
+    const { error } = await withRequestTimeout(
+      clerkSignIn.password({ emailAddress: email, password }),
+      20_000,
+      'Sign-in is taking too long. Check your connection and try again.',
+    );
     throwClerkError(error, 'Unable to sign in.');
 
     if (clerkSignIn.status === 'complete') {
