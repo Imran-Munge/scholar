@@ -1349,7 +1349,7 @@ export function CommunityPage() {
                       </div>
                     </div>
                     <div id="direct-chat-call-controls" className="ml-auto flex shrink-0 items-center gap-1" />
-                    <div data-chat-popover className="relative shrink-0">
+                    <div data-chat-popover className="relative order-3 shrink-0">
                       <Button type="button" size="icon" variant="ghost" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
                       {chatMenuOpen && <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl">
                         <button type="button" onClick={() => void handleDeleteChat()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
@@ -1480,11 +1480,11 @@ export function CommunityPage() {
                         </div>
                       )}
                     </div>
-                    <label className="inline-flex h-11 w-11 shrink-0 touch-manipulation cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 active:bg-neutral-200" title="Attach image" aria-label="Attach image">
+                    <label className="order-1 inline-flex h-11 w-11 shrink-0 touch-manipulation cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 active:bg-neutral-200" title="Attach image" aria-label="Attach image">
                       <ImagePlus className="h-4 w-4" />
                       <input type="file" accept="image/*" className="sr-only" disabled={sendingMsg} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleSendImage(file); event.currentTarget.value = ''; }} />
                     </label>
-                    <div className="relative shrink-0">
+                    <div className="relative order-4 shrink-0">
                       <Button type="button" size="icon" variant="ghost" className="h-11 w-11 shrink-0 rounded-full touch-manipulation" aria-label="Search GIFs" onClick={() => setShowGifPicker((open) => !open)} disabled={sendingMsg}>
                         <Film className="h-5 w-5" />
                       </Button>
@@ -1520,7 +1520,7 @@ export function CommunityPage() {
                       )}
                     </div>
                     <Input
-                      className="h-11 min-w-0 flex-1 basis-0 rounded-full border-neutral-200 bg-neutral-50 px-4 text-base focus-visible:ring-1"
+                      className="order-2 h-11 min-w-0 flex-1 basis-0 rounded-full border-neutral-200 bg-neutral-50 px-4 text-base focus-visible:ring-1"
                       value={messageInput}
                       onChange={(e) => {
                         const nextValue = e.target.value;
@@ -1536,7 +1536,7 @@ export function CommunityPage() {
                       placeholder="Write a message..."
                       disabled={sendingMsg}
                     />
-                    <Button type="submit" size="icon" className="h-11 w-11 min-w-11 shrink-0 rounded-full touch-manipulation" aria-label="Send message" disabled={sendingMsg || !messageInput.trim()}>
+                    <Button type="submit" size="icon" className="order-5 h-11 w-11 min-w-11 shrink-0 rounded-full touch-manipulation" aria-label="Send message" disabled={sendingMsg || !messageInput.trim()}>
                       <Send className="h-4 w-4" />
                      </Button>
                     </div>
