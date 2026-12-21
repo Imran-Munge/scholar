@@ -456,7 +456,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async (email: string, password: string): Promise<{ needsEmailCode: boolean }> => {
     const clerkSignIn = signInResource?.signIn;
     if (!clerkSignIn?.password) throw new Error('Sign in is still loading.');
-    const { error } = await withRequestTimeout(
+    const { error } = await withRequestTimeout<any>(
       clerkSignIn.password({ emailAddress: email, password }),
       20_000,
       'Sign-in is taking too long. Check your connection and try again.',
@@ -507,7 +507,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const origin = window.location.origin;
-    const { error } = await withRequestTimeout(
+    const { error } = await withRequestTimeout<any>(
       signIn.sso({
         strategy: 'oauth_google',
         redirectUrl: `${origin}/home`,
