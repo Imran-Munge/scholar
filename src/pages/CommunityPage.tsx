@@ -476,6 +476,7 @@ export function CommunityPage() {
       if (messageError) throw messageError;
       if (data) setMessages((prev) => [...prev.filter((message) => message.id !== optimisticId && message.id !== data.id), data as Message]);
     } catch (err) {
+      setMessages((prev) => prev.filter((message) => !message.id.startsWith('optimistic-')));
       setError(formatChatError(err, 'Unable to send GIF'));
     } finally {
       setSendingMsg(false);
@@ -1373,7 +1374,7 @@ export function CommunityPage() {
                                       <p className="line-clamp-2">{!replied || replied.is_deleted ? 'This message was deleted' : replied.content || (replied.message_type === 'image' ? 'Photo' : 'Attachment')}</p>
                                     </div>;
                                   })()}
-                                  {msg.forwarded_from_message_id && <p className={`mb-1 text-[10px] italic ${isMine ? 'text-neutral-300' : 'text-neutral-400'}`}>Forwarded</p>}
+                                  {msg.forwarded_from_message_id && <p className="mb-1 text-[10px] italic text-neutral-400">Forwarded</p>}
                                   {msg.message_type === 'gif' && msg.attachment_url ? (
                                 <div className="space-y-1">
                                   <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full object-contain" />
@@ -1381,7 +1382,7 @@ export function CommunityPage() {
                                 </div>
                               ) : msg.message_type === 'image' && attachmentUrls[msg.id] ? (
                                 <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
-                                  <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
+                                  <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full object-contain" />
                                   <span className="mt-1 block text-xs underline">{msg.attachment_name || 'Open image'}</span>
                                 </a>
                               ) : (
