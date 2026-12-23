@@ -439,3 +439,15 @@ body,
     scroll-margin-top: 3.5rem;
   }
 }
+
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-message-actions {
+    opacity: 0;
+  }
+
+  .group:hover .chat-message-actions,
+  .group:focus-within .chat-message-actions {
+    opacity: 1;
+  }
+}
