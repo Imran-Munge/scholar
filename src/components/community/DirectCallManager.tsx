@@ -360,10 +360,10 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName, co
         <div className="flex items-center gap-1">
       {conversationId && peerId && (
         <>
-          <button type="button" onClick={() => void startCall('audio')} disabled={Boolean(activeCall)} className="inline-flex h-10 w-10 items-center justify-center rounded-full border-0 px-0 text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
+          <button type="button" onClick={() => void startCall('audio')} disabled={Boolean(activeCall)} className="inline-flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-full border-0 px-0 text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start voice call">
             <Phone className="h-5 w-5" />
           </button>
-          <button type="button" onClick={() => void startCall('video')} disabled={Boolean(activeCall)} className="inline-flex h-10 w-10 items-center justify-center rounded-full border-0 px-0 text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
+          <button type="button" onClick={() => void startCall('video')} disabled={Boolean(activeCall)} className="inline-flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-full border-0 px-0 text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start video call">
             <Video className="h-5 w-5" />
           </button>
           <div className="relative">
@@ -406,7 +406,7 @@ export function DirectCallManager({ userId, conversationId, peerId, peerName, co
                 <p className="text-sm font-semibold text-neutral-950">{activeCall.call_type === 'video' ? 'Video call' : 'Voice call'}</p>
                 <p className="text-xs text-neutral-500">{activePeerName}</p>
               </div>
-              <button type="button" onClick={() => activeCall.status === 'ringing' || activeCall.status === 'active' ? void endCall() : setActiveCall(null)} className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label="Close call"><X className="h-4 w-4" /></button>
+              <button type="button" onClick={() => activeCall.status === 'ringing' || activeCall.status === 'active' ? void endCall() : setActiveCall(null)} className="flex min-h-11 min-w-11 items-center justify-center rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label="Close call"><X className="h-4 w-4" /></button>
             </div>
 
             {incoming ? (
