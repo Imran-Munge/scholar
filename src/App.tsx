@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { ClerkProvider, HandleSSOCallback } from '@clerk/react';
 import { AuthProvider } from '@/src/contexts/AuthContext';
@@ -33,62 +33,6 @@ const PublicHomePage = lazy(() => import('@/src/pages/PublicHomePage').then((m) 
 const TermsPage = lazy(() => import('@/src/pages/TermsPage').then((m) => ({ default: m.TermsPage })));
 const ReviewsPage = lazy(() => import('@/src/pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage })));
 const NotFoundPage = lazy(() => import('@/src/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
-
-class AppRuntimeBoundary extends Component<
-  { children: ReactNode },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Backbench failed to render:', error, info.componentStack);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <main className="min-h-screen flex items-center justify-center bg-[#FAFAFA] px-6 py-10">
-          <section className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">Backbench</p>
-            <h1 className="mt-3 text-xl font-semibold text-neutral-950">This page could not be loaded</h1>
-            <p className="mt-2 text-sm leading-6 text-neutral-600">
-              Something went wrong while starting the app. Reload the page to try again. If this keeps happening,
-              contact the Backbench team with the browser console error.
-            </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="mt-5 min-h-11 rounded-lg bg-neutral-950 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-500 focus-visible:ring-offset-2"
-            >
-              Reload Backbench
-            </button>
-          </section>
-        </main>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-function MissingClerkConfiguration({ productionKeyRequired }: { productionKeyRequired: boolean }) {
-  return (
-    <main className="min-h-screen flex items-center justify-center bg-[#FAFAFA] px-6 py-10">
-      <section className="w-full max-w-lg rounded-2xl border border-amber-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">Backbench setup</p>
-        <h1 className="mt-3 text-xl font-semibold text-neutral-950">Authentication is not configured</h1>
-        <p className="mt-2 text-sm leading-6 text-neutral-600">
-          {productionKeyRequired ? 'This production deployment is using a development Clerk key. Replace it with the production publishable key. Add' : 'The Clerk publishable key is missing from this deployment. Add'}
-          <code className="mx-1 rounded bg-neutral-100 px-1.5 py-0.5">VITE_CLERK_PUBLISHABLE_KEY</code>
-          to the Cloudflare Pages Production environment variables, then trigger a new deployment.
-        </p>
-      </section>
-    </main>
-  );
-}
 
 function RouteLoadingFallback() {
   return (
@@ -128,18 +72,10 @@ function SSOCallbackPage() {
 }
 
 export default function App() {
-  const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || '';
-  const productionKeyRequired = import.meta.env.PROD && !clerkPublishableKey.startsWith('pk_live_');
-
-  if (!clerkPublishableKey || productionKeyRequired) {
-    return <MissingClerkConfiguration productionKeyRequired={Boolean(productionKeyRequired)} />;
-  }
-
   return (
-    <AppRuntimeBoundary>
-      <BrowserRouter>
+    <BrowserRouter>
       <ClerkProvider
-        publishableKey={clerkPublishableKey}
+        publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY}
       >
         <AuthProvider>
           <Suspense fallback={<RouteLoadingFallback />}>
@@ -318,7 +254,6 @@ export default function App() {
           </Suspense>
         </AuthProvider>
       </ClerkProvider>
-      </BrowserRouter>
-    </AppRuntimeBoundary>
+    </BrowserRouter>
   );
 }
