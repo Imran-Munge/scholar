@@ -242,7 +242,7 @@ export function GuidancePage() {
                       </NativeSelect>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label>Date</Label>
                       <Input type="date" {...form.register('session_date')} />
