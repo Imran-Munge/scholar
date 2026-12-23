@@ -177,7 +177,7 @@ export function OpportunitiesPage() {
                   <DialogDescription>Share verified student roles with peers.</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={intForm.handleSubmit(handleCreateInternship)} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Role Title</Label>
                       <Input placeholder="Software Engineering Intern" {...intForm.register('title')} />
@@ -189,7 +189,7 @@ export function OpportunitiesPage() {
                       <FormFieldError message={intForm.formState.errors.company?.message} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label>Location</Label>
                       <Input placeholder="Bengaluru / Remote" {...intForm.register('location')} />
@@ -207,7 +207,7 @@ export function OpportunitiesPage() {
                       <Input placeholder="25,000 / mo" {...intForm.register('stipend')} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Duration</Label>
                       <Input placeholder="3 months" {...intForm.register('duration')} />
@@ -251,7 +251,7 @@ export function OpportunitiesPage() {
                   <DialogDescription>List campus, national, or online hackathons.</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={hackForm.handleSubmit(handleCreateHackathon)} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Hackathon Title</Label>
                       <Input placeholder="BuildIndia 2026" {...hackForm.register('title')} />
@@ -262,7 +262,7 @@ export function OpportunitiesPage() {
                       <Input placeholder="IIT Delhi ACM" {...hackForm.register('organizer')} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Mode</Label>
                       <NativeSelect {...hackForm.register('mode')}>
@@ -276,7 +276,7 @@ export function OpportunitiesPage() {
                       <Input placeholder="INR 2,50,000" {...hackForm.register('prize_pool')} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label>Start Date</Label>
                       <Input type="date" {...hackForm.register('start_date')} />
