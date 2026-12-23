@@ -1327,7 +1327,7 @@ export function CommunityPage() {
             {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-white p-0 shadow-none">
                 <>
                   <CardHeader className="flex min-h-16 shrink-0 flex-row items-center gap-2 border-b border-neutral-200 bg-white px-3 py-2 sm:px-4">
-                    <Button type="button" size="icon" variant="ghost" aria-label="Back to conversations"
+                    <Button type="button" size="icon" variant="ghost" className="min-h-11 min-w-11" aria-label="Back to conversations"
                       onClick={() => {
                         setActiveConversationId(null);
                         setSearchParams({ tab: "messages" }, { replace: true });
@@ -1357,9 +1357,9 @@ export function CommunityPage() {
                     </div>
                     <div id="direct-chat-call-controls" className="ml-auto flex shrink-0 items-center gap-1" />
                     <div data-chat-popover className="relative shrink-0">
-                      <Button type="button" size="icon" variant="ghost" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
+                      <Button type="button" size="icon" variant="ghost" className="min-h-11 min-w-11" aria-label="Chat options" onClick={() => setChatMenuOpen((open) => !open)}><MoreVertical className="h-5 w-5" /></Button>
                       {chatMenuOpen && <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl">
-                        <button type="button" onClick={() => void handleDeleteChat()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
+                        <button type="button" onClick={() => void handleDeleteChat()} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /> Delete chat</button>
                       </div>}
                     </div>
                   </CardHeader>
@@ -1430,25 +1430,25 @@ export function CommunityPage() {
                                   if (reaction.user_id === user?.id) acc[reaction.emoji].mine = true;
                                   return acc;
                                 }, {})).map(([emoji, summary]) => (
-                                  <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className={`rounded-full border px-2 py-0.5 text-xs ${summary.mine ? 'border-neutral-900 bg-neutral-200' : 'border-neutral-200 bg-white/80'}`} aria-label={`${emoji} reaction, ${summary.count} total`}>
+                                  <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border px-2 py-1 text-xs ${summary.mine ? 'border-neutral-900 bg-neutral-200' : 'border-neutral-200 bg-white/80'}`} aria-label={`${emoji} reaction, ${summary.count} total`}>
                                     {emoji} {summary.count}
                                   </button>
                                 ))}
                                 <div data-chat-popover className="relative">
-                                  <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full px-2 py-1 text-xs opacity-70 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
+                                  <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2 py-1 text-xs opacity-70 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
                                   {reactionPickerMessageId === msg.id && (
                                     <div className="absolute bottom-full right-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg sm:left-0 sm:right-auto">
                                       {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
-                                        <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
+                                        <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
                                       ))}
                                     </div>
                                   )}
                                 </div>
                               </div>}
                               {!msg.is_deleted && <div className={`mt-1 flex flex-wrap items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`}>
-                                <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
+                                <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="min-h-11 rounded-md px-2 py-2 text-[11px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
                                 <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
-                                <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
+                                <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="min-h-11 rounded-md px-2 py-2 text-[11px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
                                 {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete for everyone</button>}
                               </div>}
                               <p
@@ -1472,7 +1472,7 @@ export function CommunityPage() {
                   >
                     {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
                       <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
-                      <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
+                      <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 flex min-h-11 min-w-11 items-center justify-center rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
                     <div className="flex min-w-0 items-center gap-1 px-0.5 py-1 sm:gap-2">
                     <div data-chat-popover className="relative order-3 shrink-0">
@@ -1489,7 +1489,7 @@ export function CommunityPage() {
                             {[
                               ['😀','grinning'],['😃','smiley'],['😄','smile'],['😁','grin'],['😆','laugh'],['😅','sweat smile'],['🤣','rofl'],['😂','joy tears'],['🙂','slight smile'],['🙃','upside down'],['😉','wink'],['😊','blush'],['😍','heart eyes'],['🥰','hearts'],['😘','kiss'],['😗','kiss'],['😎','cool'],['🤓','nerd'],['🥳','party'],['😭','sob'],['😢','cry'],['😡','angry'],['🤬','rage'],['😱','scream'],['🤔','think'],['🤫','shush'],['🤗','hug'],['🫡','salute'],['🙏','pray'],['👏','clap'],['🙌','celebrate'],['👍','thumbs up'],['👎','thumbs down'],['❤️','heart'],['🧡','orange heart'],['💛','yellow heart'],['💚','green heart'],['💙','blue heart'],['💜','purple heart'],['🖤','black heart'],['💔','broken heart'],['🔥','fire'],['✨','sparkles'],['⭐','star'],['🌟','glowing star'],['💯','hundred'],['🎉','party popper'],['🎊','confetti'],['💪','strong'],['🤝','handshake'],['💡','idea'],['📚','books'],['🚀','rocket'],['💻','laptop'],['🎓','graduation'],['☕','coffee'],['🍕','pizza'],['🍔','burger'],['🍟','fries'],['🍰','cake'],['⚽','football'],['🏏','cricket'],['🎮','gaming'],['🎵','music'],['🌈','rainbow'],['☀️','sun'],['🌙','moon'],['🐶','dog'],['🐱','cat'],['🐼','panda'],['🦋','butterfly'],['🌸','flower'],['🍀','clover'],['💐','bouquet'],['🎁','gift'],['🏆','trophy'],['🥇','medal'],['💸','money'],['💰','cash'],['👀','eyes'],['💬','speech'],['✅','check'],['❌','cross'],['⚡','lightning'],['💤','sleep'],['🤦','facepalm'],['🤷','shrug'],['🫶','heart hands'],['🫠','melting'],['🥹','holding tears'],['😴','sleeping'],['🤯','mind blown'],['🤩','star struck'],['😇','angel'],['🤢','nauseated'],['🥶','cold'],['🥵','hot']
                             ].filter(([emoji, name]) => !emojiQuery.trim() || (emoji + ' ' + name).toLowerCase().includes(emojiQuery.trim().toLowerCase())).map(([emoji, name]) => (
-                              <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); setEmojiQuery(''); }} className="flex min-h-9 items-center justify-center rounded-lg text-xl hover:bg-neutral-100 active:bg-neutral-200" aria-label={`Insert ${name}`} title={name}>{emoji}</button>
+                              <button key={emoji} type="button" onClick={() => { setMessageInput((value) => value + emoji); setShowEmojiPicker(false); setEmojiQuery(''); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-xl hover:bg-neutral-100 active:bg-neutral-200" aria-label={`Insert ${name}`} title={name}>{emoji}</button>
                             ))}
                           </div>
                         </div>
