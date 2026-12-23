@@ -74,14 +74,14 @@ class AppRuntimeBoundary extends Component<
   }
 }
 
-function MissingClerkConfiguration() {
+function MissingClerkConfiguration({ productionKeyRequired }: { productionKeyRequired: boolean }) {
   return (
     <main className="min-h-screen flex items-center justify-center bg-[#FAFAFA] px-6 py-10">
       <section className="w-full max-w-lg rounded-2xl border border-amber-200 bg-white p-6 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">Backbench setup</p>
         <h1 className="mt-3 text-xl font-semibold text-neutral-950">Authentication is not configured</h1>
         <p className="mt-2 text-sm leading-6 text-neutral-600">
-          The production Clerk publishable key is missing from this deployment. Add
+          {productionKeyRequired ? 'This production deployment is using a development Clerk key. Replace it with the production publishable key. Add' : 'The Clerk publishable key is missing from this deployment. Add'}
           <code className="mx-1 rounded bg-neutral-100 px-1.5 py-0.5">VITE_CLERK_PUBLISHABLE_KEY</code>
           to the Cloudflare Pages Production environment variables, then trigger a new deployment.
         </p>
