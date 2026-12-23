@@ -4,7 +4,7 @@ import { SiteFooter } from '@/src/components/layout/SiteFooter';
 
 export function PublicSiteLayout({
   children,
-  showFooter = false,
+  showFooter = true,
 }: {
   children: ReactNode;
   showFooter?: boolean;
