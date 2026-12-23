@@ -1445,7 +1445,7 @@ export function CommunityPage() {
                                   )}
                                 </div>
                               </div>}
-                              {!msg.is_deleted && <div className={`mt-1 flex flex-wrap items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`}>
+                              {!msg.is_deleted && <div className="chat-message-actions mt-1 flex flex-wrap items-center gap-1 opacity-100 transition-opacity">
                                 <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="min-h-11 rounded-md px-2 py-2 text-[11px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
                                 <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
                                 <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="min-h-11 rounded-md px-2 py-2 text-[11px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
