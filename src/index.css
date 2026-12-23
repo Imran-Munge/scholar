@@ -444,10 +444,12 @@ body,
 @media (hover: hover) and (pointer: fine) {
   .chat-message-actions {
     opacity: 0;
+    pointer-events: none;
   }
 
   .group:hover .chat-message-actions,
   .group:focus-within .chat-message-actions {
     opacity: 1;
+    pointer-events: auto;
   }
 }
