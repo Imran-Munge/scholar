@@ -889,7 +889,7 @@ export function CommunityPage() {
       : null;
 
   return (
-    <div className={activeConversation ? "flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-white" : "space-y-6"}>
+    <div className={activeConversation ? "flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-neutral-50" : "min-w-0 space-y-6"}>
       {user?.id && (
         <DirectCallManager
           userId={user.id}
@@ -991,7 +991,7 @@ export function CommunityPage() {
                       <Input placeholder="Best reference for Dynamic Programming?" {...postForm.register('title')} />
                       <FormFieldError message={postForm.formState.errors.title?.message} />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label>Category</Label>
                         <NativeSelect {...postForm.register('post_type')}>
@@ -1036,6 +1036,7 @@ export function CommunityPage() {
       {error && <NoticeBanner tone="error" message={error} />}
 
       <Tabs
+        className={activeConversation ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-w-0"}
         value={tab}
         onValueChange={(v) => {
           const next = v as CommunityTab;
@@ -1043,11 +1044,11 @@ export function CommunityPage() {
           setSearchParams({ tab: next }, { replace: true });
         }}
       >
-        {!activeConversation && <TabsList>
-          <TabsTrigger value="communities">College Communities</TabsTrigger>
-          <TabsTrigger value="feed">Feed</TabsTrigger>
-          <TabsTrigger value="students">Students</TabsTrigger>
-          <TabsTrigger value="messages">Messages</TabsTrigger>
+        {!activeConversation && <TabsList className="w-full max-w-full flex-nowrap overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] sm:w-auto sm:flex-wrap">
+          <TabsTrigger className="min-h-11" value="communities">College Communities</TabsTrigger>
+          <TabsTrigger className="min-h-11" value="feed">Feed</TabsTrigger>
+          <TabsTrigger className="min-h-11" value="students">Students</TabsTrigger>
+          <TabsTrigger className="min-h-11" value="messages">Messages</TabsTrigger>
         </TabsList>}
 
         {/* College Communities (External WhatsApp links managed by admins) */}
@@ -1061,7 +1062,7 @@ export function CommunityPage() {
               description="Admins can publish verified WhatsApp group invite links for each college."
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {communities.map((comm) => (
                 <Card key={comm.id}>
                   <CardHeader className="pb-2">
@@ -1198,7 +1199,7 @@ export function CommunityPage() {
               description="Try another search term."
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredStudents.map((stud) => {
                 const isBlocked = blocks.some((b) => b.blocked_id === stud.id);
                 return (
@@ -1258,10 +1259,10 @@ export function CommunityPage() {
         </TabsContent>
 
         {/* Native 1-to-1 Messaging ONLY (Supabase Realtime) */}
-        <TabsContent value="messages" className={activeConversation ? "mt-0 min-h-0 flex-1 overflow-hidden" : undefined}>
-          <div className={activeConversation ? "flex h-full min-h-0 flex-1 flex-col" : "w-full"}>
+        <TabsContent value="messages" className={activeConversation ? "mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-w-0"}>
+          <div className={activeConversation ? "flex h-full min-h-0 min-w-0 flex-1 flex-col" : "w-full min-w-0"}>
             {/* Chat list is shown on its own until a conversation is selected. */}
-            {!activeConversation && <Card className="w-full flex flex-col">
+            {!activeConversation && <Card className="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border-neutral-200 shadow-sm">
               <CardHeader className="pb-3 border-b border-neutral-100">
                 <CardTitle className="text-sm">Direct Messages (1-to-1)</CardTitle>
                 <CardDescription>Private peer and mentor conversations</CardDescription>
@@ -1290,13 +1291,13 @@ export function CommunityPage() {
                             setChatMenuOpen(false);
                             setSearchParams({ tab: "messages", conversation: conv.id }, { replace: true });
                           }}
-                          className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                          className={`flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-inset ${
                             isActive
                               ? 'bg-neutral-900 text-white'
                               : 'hover:bg-neutral-100 text-neutral-900'
                           }`}
                         >
-                          <Avatar className="h-7 w-7">
+                          <Avatar className="h-11 w-11 shrink-0">
                             {peer?.avatar_url && (
                               <AvatarImage src={peer.avatar_url} alt={peer.name || 'Peer'} />
                             )}
@@ -1323,9 +1324,9 @@ export function CommunityPage() {
             </Card>}
 
             {/* The selected conversation takes over the full screen. */}
-            {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none">
+            {activeConversation && <Card className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-white p-0 shadow-none">
                 <>
-                  <CardHeader className="shrink-0 py-1.5 px-2 border-b border-neutral-200 flex flex-row items-center gap-2 space-y-0">
+                  <CardHeader className="flex min-h-16 shrink-0 flex-row items-center gap-2 border-b border-neutral-200 bg-white px-3 py-2 sm:px-4">
                     <Button type="button" size="icon" variant="ghost" aria-label="Back to conversations"
                       onClick={() => {
                         setActiveConversationId(null);
@@ -1338,19 +1339,19 @@ export function CommunityPage() {
                       }}>
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <Avatar className="h-8 w-8">
                         {activePeer?.avatar_url && (
                           <AvatarImage src={activePeer.avatar_url} alt={activePeer.name} />
                         )}
                         <AvatarFallback>{getInitials(activePeer?.name)}</AvatarFallback>
                       </Avatar>
-                      <div>
-                        <p className="text-sm font-semibold text-neutral-950">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-neutral-950">
                           {activePeer?.name || 'Student'}
                         </p>
-                        <p className="text-xs text-neutral-500">
-                          @{activePeer?.username} · {activePeer?.role || 'student'}
+                        <p className="truncate text-xs text-neutral-500">
+                          @{activePeer?.username || 'user'} · {activePeer?.role || 'student'}
                         </p>
                       </div>
                     </div>
@@ -1366,7 +1367,7 @@ export function CommunityPage() {
                   <CardContent ref={chatScrollRef} onScroll={(event) => {
                     const el = event.currentTarget;
                     shouldAutoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-                  }} className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-y-contain overflow-x-hidden overflow-y-auto space-y-0 bg-white p-0 [-webkit-overflow-scrolling:touch]">
+                  }} className="min-h-0 min-w-0 flex-1 touch-pan-y overscroll-y-contain overflow-x-hidden overflow-y-auto space-y-2 bg-neutral-50 px-3 py-4 sm:px-5 [-webkit-overflow-scrolling:touch]">
                     {visibleMessages.length === 0 ? (
                       <p className="text-xs text-neutral-500 text-center py-8">
                         Start your 1-to-1 conversation below.
@@ -1391,10 +1392,10 @@ export function CommunityPage() {
                               messageTouchStartRef.current = null;
                             }}
                             onTouchMove={() => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }}
-                            className={`group flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                            className={`group flex min-w-0 px-0.5 ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
-                              className="w-fit max-w-[88%] sm:max-w-[78%] min-w-0 break-words text-[13px] text-neutral-950"
+                              className={`w-fit min-w-0 max-w-[min(88%,42rem)] break-words rounded-2xl px-3 py-2.5 text-[13px] shadow-sm [overflow-wrap:anywhere] sm:max-w-[78%] ${isMine ? 'bg-neutral-900 text-white' : 'border border-neutral-200 bg-white text-neutral-950'}`}
                             >
                               {msg.is_deleted ? (
                                 <p className="italic text-neutral-400">This message was deleted</p>
@@ -1410,15 +1411,15 @@ export function CommunityPage() {
                                   {msg.forwarded_from_message_id && <p className="mb-1 text-[10px] italic text-neutral-400">Forwarded</p>}
                                   {msg.message_type === 'gif' && msg.attachment_url ? (
                                 <div className="space-y-1">
-                                  <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full object-contain" />
+                                  <img src={msg.attachment_url} alt={msg.content || 'Shared GIF'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
 
                                 </div>
                               ) : msg.message_type === 'image' && attachmentUrls[msg.id] ? (
                                 <a href={attachmentUrls[msg.id]} target="_blank" rel="noreferrer" className="block">
-                                  <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full object-contain" />
+                                  <img src={attachmentUrls[msg.id]} alt={msg.attachment_name || 'Shared image'} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain" />
                                 </a>
                               ) : (
-                                <p className="whitespace-pre-wrap leading-snug">{msg.content}</p>
+                                <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                               )}
                                 </>
                               )}
@@ -1436,7 +1437,7 @@ export function CommunityPage() {
                                 <div data-chat-popover className="relative">
                                   <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full px-2 py-1 text-xs opacity-70 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
                                   {reactionPickerMessageId === msg.id && (
-                                    <div className="absolute bottom-full left-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg">
+                                    <div className="absolute bottom-full right-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg sm:left-0 sm:right-auto">
                                       {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
                                         <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
                                       ))}
@@ -1444,7 +1445,7 @@ export function CommunityPage() {
                                   )}
                                 </div>
                               </div>}
-                              {!msg.is_deleted && <div className={`mt-1 flex items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                              {!msg.is_deleted && <div className={`mt-1 flex flex-wrap items-center gap-1 transition-opacity ${messageActionId === msg.id ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`}>
                                 <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
                                 <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="rounded-md px-2 py-1 text-[10px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
                                 <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="rounded-md px-2 py-1 text-[10px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
@@ -1467,13 +1468,13 @@ export function CommunityPage() {
 
                   <form
                     onSubmit={handleSendDirectMessage}
-                    className="sticky bottom-0 z-20 shrink-0 min-w-0 border-t border-neutral-100 bg-white px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+                    className="z-20 shrink-0 min-w-0 border-t border-neutral-200 bg-white px-2 py-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4"
                   >
                     {replyingTo && <div className="flex items-center justify-between rounded-lg border-l-2 border-neutral-900 bg-neutral-50 px-3 py-2 text-xs">
                       <div className="min-w-0"><p className="font-semibold">Replying to {replyingTo.sender_id === user?.id ? 'yourself' : activePeer?.name || 'peer'}</p><p className="truncate text-neutral-500">{replyingTo.content || (replyingTo.message_type === 'image' ? 'Photo' : 'Attachment')}</p></div>
                       <button type="button" onClick={() => setReplyingTo(null)} className="ml-2 rounded p-1 hover:bg-neutral-200" aria-label="Cancel reply">×</button>
                     </div>}
-                    <div className="flex min-w-0 items-center gap-1.5 px-1 py-1 sm:gap-2">
+                    <div className="flex min-w-0 items-center gap-1 px-0.5 py-1 sm:gap-2">
                     <div data-chat-popover className="relative order-3 shrink-0">
                       <Button type="button" size="icon" variant="ghost" className="h-11 w-11 rounded-full touch-manipulation" aria-label="Insert emoji" onClick={() => setShowEmojiPicker((open) => !open)}>
                         <Smile className="h-5 w-5" />
@@ -1504,7 +1505,7 @@ export function CommunityPage() {
                       </Button>
                       {showGifPicker && (
                         <Dialog open={showGifPicker} onOpenChange={setShowGifPicker}>
-                          <DialogContent data-chat-popover className="fixed left-1/2 top-1/2 z-[90] flex max-h-[min(62dvh,480px)] w-[min(92vw,360px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-xl border-0 bg-white p-0 shadow-xl">
+                          <DialogContent data-chat-popover className="fixed left-1/2 top-1/2 z-[90] flex max-h-[min(72dvh,520px)] w-[min(94vw,420px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-xl border-0 bg-white p-0 shadow-xl">
                             <DialogHeader className="shrink-0 px-3 pb-1 pt-2.5 text-left">
                               <DialogTitle className="text-sm">GIFs</DialogTitle>
                               <DialogDescription className="text-[11px]">Search and tap to send</DialogDescription>
