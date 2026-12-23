@@ -404,3 +404,38 @@ button:not(.tactile-button):active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: 0 1px 2px rgba(23, 23, 23, 0.16);
 }
+
+
+/* Global responsive safety rails for page content and embedded media. */
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  width: 100%;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+.app-shell-main {
+  min-width: 0;
+}
+
+.app-shell-main img,
+.app-shell-main video,
+.app-shell-main iframe {
+  max-width: 100%;
+}
+
+.app-shell-main pre,
+.app-shell-main code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .app-shell-main {
+    scroll-margin-top: 3.5rem;
+  }
+}
