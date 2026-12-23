@@ -128,8 +128,16 @@ function SSOCallbackPage() {
 }
 
 export default function App() {
+  const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || '';
+  const productionKeyRequired = import.meta.env.PROD && !clerkPublishableKey.startsWith('pk_live_');
+
+  if (!clerkPublishableKey || productionKeyRequired) {
+    return <MissingClerkConfiguration productionKeyRequired={Boolean(productionKeyRequired)} />;
+  }
+
   return (
-    <BrowserRouter>
+    <AppRuntimeBoundary>
+      <BrowserRouter>
       <ClerkProvider
         publishableKey={clerkPublishableKey}
       >
@@ -310,6 +318,7 @@ export default function App() {
           </Suspense>
         </AuthProvider>
       </ClerkProvider>
-    </BrowserRouter>
+      </BrowserRouter>
+    </AppRuntimeBoundary>
   );
 }
