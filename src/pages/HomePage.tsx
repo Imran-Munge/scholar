@@ -252,12 +252,16 @@ export function HomePage() {
         {quickModules.map((mod) => {
           const Icon = mod.icon;
           return (
-            <Link key={mod.to} to={mod.to} className="group block">
-              <Card className="h-full transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-neutral-300 group-hover:shadow-md">
+            <Link
+              key={mod.to}
+              to={mod.to}
+              className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-4"
+            >
+              <Card className="h-full transition-[transform,border-color,box-shadow] duration-150 group-hover:-translate-y-0.5 group-hover:border-neutral-300 group-hover:shadow-md">
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-sm">{mod.title}</CardTitle>
-                    <Icon className="h-4 w-4 text-neutral-500 group-hover:text-neutral-950 transition-colors" />
+                    <Icon className="h-4 w-4 text-neutral-500 transition-colors group-hover:text-neutral-950" />
                   </div>
                 </CardHeader>
                 <CardContent>
@@ -313,7 +317,7 @@ export function HomePage() {
               <div>
                 <CardTitle>Upcoming Live Sessions</CardTitle>
                 <CardDescription>Scheduled lectures and mentorship calls</CardDescription>
-              </div>
+              </CardHeader>
               <Button variant="outline" size="sm" asChild>
                 <Link to="/guidance">View all</Link>
               </Button>
