@@ -1395,7 +1395,7 @@ export function CommunityPage() {
                             className={`group flex min-w-0 px-0.5 ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             <div
-                              className={`w-fit min-w-0 max-w-[min(88%,42rem)] break-words rounded-2xl px-3 py-2.5 text-[13px] shadow-sm [overflow-wrap:anywhere] sm:max-w-[78%] ${isMine ? 'bg-neutral-900 text-white' : 'border border-neutral-200 bg-white text-neutral-950'}`}
+                              className={`w-fit min-w-0 max-w-[min(88%,42rem)] break-words rounded-xl px-2.5 py-1.5 text-[13px] shadow-none [overflow-wrap:anywhere] sm:max-w-[78%] ${isMine ? 'bg-neutral-900 text-white' : 'border border-neutral-200 bg-white text-neutral-950'}`}
                             >
                               {msg.is_deleted ? (
                                 <p className="italic text-neutral-400">This message was deleted</p>
@@ -1430,29 +1430,29 @@ export function CommunityPage() {
                                   if (reaction.user_id === user?.id) acc[reaction.emoji].mine = true;
                                   return acc;
                                 }, {})).map(([emoji, summary]) => (
-                                  <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border px-2 py-1 text-xs ${summary.mine ? 'border-neutral-900 bg-neutral-200' : 'border-neutral-200 bg-white/80'}`} aria-label={`${emoji} reaction, ${summary.count} total`}>
+                                  <button key={emoji} type="button" onClick={() => void handleToggleReaction(msg.id, emoji)} className={`inline-flex min-h-7 min-w-7 items-center justify-center rounded-full border px-2 py-0.5 text-[11px] ${summary.mine ? 'border-neutral-900 bg-neutral-200' : 'border-neutral-200 bg-white/80'}`} aria-label={`${emoji} reaction, ${summary.count} total`}>
                                     {emoji} {summary.count}
                                   </button>
                                 ))}
                                 <div data-chat-popover className="relative">
-                                  <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2 py-1 text-xs opacity-70 hover:bg-neutral-200 hover:opacity-100" aria-label="React to message">＋</button>
+                                  <button type="button" onClick={() => setReactionPickerMessageId((current) => current === msg.id ? null : msg.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-xs text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900" aria-label="React to message">＋</button>
                                   {reactionPickerMessageId === msg.id && (
-                                    <div className="absolute bottom-full right-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-lg sm:left-0 sm:right-auto">
+                                    <div className="absolute bottom-full right-0 z-20 flex gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-md sm:left-0 sm:right-auto">
                                       {['👍', '❤️', '😂', '😮', '😢', '🙌'].map((emoji) => (
-                                        <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
+                                        <button key={emoji} type="button" onClick={() => { void handleToggleReaction(msg.id, emoji); setReactionPickerMessageId(null); }} className="flex h-8 w-8 items-center justify-center rounded-full p-1 text-base hover:bg-neutral-100" aria-label={`React ${emoji}`}>{emoji}</button>
                                       ))}
                                     </div>
                                   )}
                                 </div>
                               </div>}
-                              {!msg.is_deleted && <div className="chat-message-actions mt-1 flex flex-wrap items-center gap-1 opacity-100 transition-opacity">
-                                <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="min-h-11 rounded-md px-2 py-2 text-[11px] hover:bg-black/5" title="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
-                                <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="min-h-11 rounded-md px-2 py-2 text-[11px] hover:bg-black/5" title="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
-                                <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="min-h-11 rounded-md px-2 py-2 text-[11px] text-red-600 hover:bg-red-50" title="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
-                                {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="min-h-11 rounded-md px-2 py-2 text-[11px] text-red-600 hover:bg-red-50" title="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete for everyone</button>}
+                              {!msg.is_deleted && <div className={`chat-message-actions mt-1 flex flex-wrap items-center gap-0.5 transition-opacity ${messageActionId === msg.id ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+                                <button type="button" onClick={() => { setReplyingTo(msg); setMessageActionId(null); }} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] hover:bg-black/5" title="Reply" aria-label="Reply"><Reply className="inline h-3 w-3" /> Reply</button>
+                                <button type="button" onClick={() => { setForwardingMessage(msg); setMessageActionId(null); }} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] hover:bg-black/5" title="Forward" aria-label="Forward"><Forward className="inline h-3 w-3" /> Forward</button>
+                                <button type="button" onClick={() => void handleDeleteMessageForMe(msg)} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] text-red-600 hover:bg-red-50" title="Delete for me" aria-label="Delete for me"><Trash2 className="inline h-3 w-3" /> Delete for me</button>
+                                {isMine && <button type="button" onClick={() => void handleDeleteMessage(msg)} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] text-red-600 hover:bg-red-50" title="Delete for everyone" aria-label="Delete for everyone"><Trash2 className="inline h-3 w-3" /> Delete for everyone</button>}
                               </div>}
                               <p
-                                className="mt-0.5 text-[10px] tabular-nums text-neutral-400"
+                                className="mt-0.5 text-[9px] tabular-nums text-neutral-400"
                               >
                                 {formatDateTime(msg.created_at)}
                               </p>
