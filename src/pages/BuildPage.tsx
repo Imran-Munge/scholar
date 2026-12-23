@@ -232,7 +232,7 @@ export function BuildPage() {
                     <Textarea placeholder="Architecture, problem solved, and roadmap..." {...projForm.register('description')} />
                     <FormFieldError message={projForm.formState.errors.description?.message} />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Tech Stack (comma-separated)</Label>
                       <Input placeholder="TypeScript, Go, Postgres" {...projForm.register('tech_stack')} />
@@ -246,7 +246,7 @@ export function BuildPage() {
                       </NativeSelect>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Repository URL</Label>
                       <Input placeholder="https://github.com/..." {...projForm.register('repo_url')} />
@@ -304,7 +304,7 @@ export function BuildPage() {
                     <Input placeholder="Kernel Builders" {...teamForm.register('name')} />
                     <FormFieldError message={teamForm.formState.errors.name?.message} />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Linked Project (optional)</Label>
                       <NativeSelect {...teamForm.register('project_id')}>
