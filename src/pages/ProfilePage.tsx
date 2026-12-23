@@ -832,7 +832,7 @@ export function ProfilePage() {
                     <Label>Title</Label>
                     <Input placeholder="1st Place — National Systems Hackathon" {...achForm.register('title')} />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Issuer / Event</Label>
                       <Input placeholder="ACM India" {...achForm.register('issuer_or_event')} />
@@ -881,7 +881,7 @@ export function ProfilePage() {
                     <Label>Certificate Title</Label>
                     <Input placeholder="Distributed Systems Specialization" {...certForm.register('title')} />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Issuing Organization</Label>
                       <Input placeholder="NPTEL / Coursera" {...certForm.register('issuing_organization')} />
