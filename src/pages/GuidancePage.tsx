@@ -220,7 +220,7 @@ export function GuidancePage() {
                     <Input placeholder="Your Name" {...form.register('instructor_name')} />
                     <FormFieldError message={form.formState.errors.instructor_name?.message} />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Type</Label>
                       <NativeSelect {...form.register('session_type')}>
