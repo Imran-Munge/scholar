@@ -317,7 +317,7 @@ export function HomePage() {
               <div>
                 <CardTitle>Upcoming Live Sessions</CardTitle>
                 <CardDescription>Scheduled lectures and mentorship calls</CardDescription>
-              </CardHeader>
+              </div>
               <Button variant="outline" size="sm" asChild>
                 <Link to="/guidance">View all</Link>
               </Button>
