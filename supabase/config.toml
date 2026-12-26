@@ -2,16 +2,20 @@
 verify_jwt = false
 
 [functions.b2-create-upload-url]
-verify_jwt = true
+# This function validates the Clerk-backed session and active profile internally.
+verify_jwt = false
 
 [functions.b2-verify-upload]
-verify_jwt = true
+# This function validates the Clerk-backed session and upload ownership internally.
+verify_jwt = false
 
 [functions.b2-create-download-url]
-verify_jwt = true
+# This function validates the Clerk-backed session and file access internally.
+verify_jwt = false
 
 [functions.b2-delete-file]
-verify_jwt = true
+# This function validates the Clerk-backed session and delete permissions internally.
+verify_jwt = false
 
 [functions.livekit-token]
 verify_jwt = false
