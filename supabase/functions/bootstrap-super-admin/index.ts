@@ -16,12 +16,16 @@ function readClaims(token: string): Record<string, unknown> {
 }
 
 Deno.serve(async (request: Request) => {
-  const allowedOrigins = (Deno.env.get('ADMIN_ALLOWED_ORIGINS') ?? '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const allowedOrigins = new Set(
+    (Deno.env.get('ADMIN_ALLOWED_ORIGINS') ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+  // Explicit production origin for the Backbench custom domain.
+  allowedOrigins.add('https://backbench.siketechnologies.com');
   const requestOrigin = request.headers.get('origin') ?? '';
-  if (!requestOrigin || !allowedOrigins.includes(requestOrigin)) {
+  if (!requestOrigin || !allowedOrigins.has(requestOrigin)) {
     return new Response('Origin not allowed.', { status: 403 });
   }
   const headers = corsHeaders(requestOrigin);
