@@ -19,7 +19,12 @@ export function originAllowed(origin: string): boolean {
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
-  return configured.includes(origin);
+  // Cloudflare Pages production and preview hosts for this Scholar project.
+  // Every function still verifies the signed-in profile and permissions.
+  const scholarPagesOrigin = origin.startsWith('https://') && (
+    origin === 'https://scholar-65q.pages.dev' || origin.endsWith('.scholar-65q.pages.dev')
+  );
+  return scholarPagesOrigin || configured.includes(origin);
 }
 
 export function jsonResponse(
