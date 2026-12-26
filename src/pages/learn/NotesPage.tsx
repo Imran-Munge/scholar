@@ -156,8 +156,8 @@ export function NotesPage() {
     () =>
       filterSubjects.map((s) => ({
         value: s.id,
-        label: `${s.code} · ${s.name} · ${s.assessment_type === 'practical' ? 'Practical' : s.assessment_type === 'theory_practical' ? 'Theory + Practical' : 'Theory'}`,
-        keywords: `${s.code} ${s.name} ${s.assessment_type || ''}`,
+        label: `${s.code} · ${s.name} · ${s.assessment_type === 'practical' ? 'Practical' : s.assessment_type === 'theory_practical' ? 'Theory + Practical' : s.assessment_type === 'self_learning' ? 'Self-learning' : s.assessment_type === 'theory' ? 'Theory' : 'Assessment pending'}${s.is_elective ? ` · ${s.elective_group || 'Elective'}` : ''}`,
+        keywords: `${s.code} ${s.name} ${s.assessment_type || ''} ${s.course_category || ''} ${s.elective_group || ''}`,
       })),
     [filterSubjects],
   );
