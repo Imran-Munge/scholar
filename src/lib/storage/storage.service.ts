@@ -1,5 +1,5 @@
 import { supabase } from '@/src/lib/supabase';
-import { StorageAuthorizationError, StorageConfigurationError } from './storage.errors';
+import { StorageConfigurationError } from './storage.errors';
 import type {
   ContentType,
   EducationalFileCategory,
