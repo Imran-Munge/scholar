@@ -372,8 +372,8 @@ export function NotesPage() {
     () =>
       modalSubjects.map((s) => ({
         value: s.id,
-        label: `${s.code} · ${s.name}`,
-        keywords: `${s.code} ${s.name}`,
+        label: `${s.code} · ${s.name} · ${s.assessment_type === 'practical' ? 'Practical' : s.assessment_type === 'theory_practical' ? 'Theory + Practical' : 'Theory'}`,
+        keywords: `${s.code} ${s.name} ${s.assessment_type || ''}`,
       })),
     [modalSubjects],
   );
