@@ -38,7 +38,8 @@ export async function uploadEducationalFile(
 
   const form = new FormData();
   form.append('category', category);
-  form.append('file', file, file.name);
+  const mimeType = getEducationalFileMimeType(file);
+  form.append('file', new Blob([file], { type: mimeType }), file.name);
 
   // Stream through the authenticated Edge Function. This avoids browser-to-Backblaze
   // CORS restrictions while keeping the Backblaze credentials server-side.
