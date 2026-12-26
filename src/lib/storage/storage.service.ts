@@ -4,29 +4,24 @@ import type {
   ContentType,
   EducationalFileCategory,
   EducationalUploadResult,
-  UploadAuthorization,
 } from './storage.types';
 import { getEducationalFileMimeType, validateEducationalFile } from './storage.validation';
 
 async function invokeError(error: unknown, fallback: string): Promise<Error> {
   if (error && typeof error === 'object') {
     const details = error as { message?: unknown; name?: unknown; context?: unknown };
-    const message = typeof details.message === 'string' ? details.message : fallback;
     if (details.context instanceof Response) {
       try {
         const payload = await details.context.clone().json() as { error?: unknown; message?: unknown };
         const serverMessage = payload.error ?? payload.message;
-        if (typeof serverMessage === 'string' && serverMessage.trim()) {
-          return new Error(serverMessage);
-        }
+        if (typeof serverMessage === 'string' && serverMessage.trim()) return new Error(serverMessage);
       } catch {
-        // Keep the SDK message if the response body is not JSON.
+        // Keep the SDK error when the response is not JSON.
       }
     }
+    const message = typeof details.message === 'string' ? details.message : fallback;
     if (details.name === 'FunctionsFetchError') {
-      return new Error(
-        `${fallback} The storage service could not be reached. Check the deployed Edge Function, allowed site origin, and network connection, then retry.`,
-      );
+      return new Error(`${fallback} The upload service could not be reached. Check your connection and retry.`);
     }
     return new Error(message);
   }
@@ -39,67 +34,43 @@ export async function uploadEducationalFile(
 ): Promise<EducationalUploadResult> {
   const validationError = validateEducationalFile(file);
   if (validationError) throw new Error(validationError);
-  const mimeType = getEducationalFileMimeType(file);
   if (!supabase) throw new StorageConfigurationError('Supabase is not configured.');
 
-  const { data: authorization, error: authorizationError } = await supabase.functions.invoke(
-    'b2-create-upload-url',
-    {
-      body: {
-        category,
-        file_name: file.name,
-        mime_type: mimeType,
-        file_size: file.size,
-      },
-    },
-  );
-  if (authorizationError) throw await invokeError(authorizationError, 'Unable to authorize the upload.');
-  const auth = authorization as UploadAuthorization;
+  const form = new FormData();
+  form.append('category', category);
+  form.append('file', file, file.name);
+
+  // Stream through the authenticated Edge Function. This avoids browser-to-Backblaze
+  // CORS restrictions while keeping the Backblaze credentials server-side.
+  const { data, error } = await supabase.functions.invoke('b2-upload-file', { body: form });
+  if (error) throw await invokeError(error, 'Unable to upload the file.');
+  const result = data as {
+    verified?: boolean;
+    provider?: 'backblaze';
+    storage_file_id?: string;
+    object_key?: string;
+    file_name?: string;
+    file_size?: number;
+    mime_type?: string;
+  };
   if (
-    !auth?.upload_url
-    || !auth.object_key
-    || !auth.storage_file_id
-    || auth.provider !== 'backblaze'
+    result?.verified !== true
+    || result.provider !== 'backblaze'
+    || !result.storage_file_id
+    || !result.object_key
   ) {
-    throw new Error('The upload authorization response is invalid.');
-  }
-
-  const uploadResponse = await fetch(auth.upload_url, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': mimeType,
-    },
-    body: file,
-  });
-  if (!uploadResponse.ok) {
-    throw new Error(`The file upload failed (HTTP ${uploadResponse.status}).`);
-  }
-
-  const { data: verified, error: verifyError } = await supabase.functions.invoke(
-    'b2-verify-upload',
-    {
-      body: {
-        storage_file_id: auth.storage_file_id,
-        object_key: auth.object_key,
-        expected_size: file.size,
-        expected_mime_type: mimeType,
-      },
-    },
-  );
-  if (verifyError) throw await invokeError(verifyError, 'Unable to verify the uploaded file.');
-  if (!verified || (verified as { verified?: boolean }).verified !== true) {
-    throw new Error('Backblaze could not verify the uploaded object.');
+    throw new Error('The storage service returned an incomplete upload confirmation.');
   }
 
   return {
     provider: 'backblaze',
-    storage_file_id: auth.storage_file_id,
-    path: auth.object_key,
-    object_key: auth.object_key,
+    storage_file_id: result.storage_file_id,
+    path: result.object_key,
+    object_key: result.object_key,
     url: '',
-    file_name: file.name,
-    file_size: file.size,
-    mime_type: mimeType,
+    file_name: result.file_name || file.name,
+    file_size: result.file_size ?? file.size,
+    mime_type: result.mime_type || getEducationalFileMimeType(file),
   };
 }
 
