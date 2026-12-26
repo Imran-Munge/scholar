@@ -8,9 +8,27 @@ import type {
 } from './storage.types';
 import { getEducationalFileMimeType, validateEducationalFile } from './storage.validation';
 
-function invokeError(error: unknown, fallback: string): Error {
-  if (error && typeof error === 'object' && 'message' in error) {
-    return new Error(String((error as { message?: unknown }).message || fallback));
+async function invokeError(error: unknown, fallback: string): Promise<Error> {
+  if (error && typeof error === 'object') {
+    const details = error as { message?: unknown; name?: unknown; context?: unknown };
+    const message = typeof details.message === 'string' ? details.message : fallback;
+    if (details.context instanceof Response) {
+      try {
+        const payload = await details.context.clone().json() as { error?: unknown; message?: unknown };
+        const serverMessage = payload.error ?? payload.message;
+        if (typeof serverMessage === 'string' && serverMessage.trim()) {
+          return new Error(serverMessage);
+        }
+      } catch {
+        // Keep the SDK message if the response body is not JSON.
+      }
+    }
+    if (details.name === 'FunctionsFetchError') {
+      return new Error(
+        `${fallback} The storage service could not be reached. Check the deployed Edge Function, allowed site origin, and network connection, then retry.`,
+      );
+    }
+    return new Error(message);
   }
   return new Error(fallback);
 }
@@ -35,7 +53,7 @@ export async function uploadEducationalFile(
       },
     },
   );
-  if (authorizationError) throw invokeError(authorizationError, 'Unable to authorize the upload.');
+  if (authorizationError) throw await invokeError(authorizationError, 'Unable to authorize the upload.');
   const auth = authorization as UploadAuthorization;
   if (
     !auth?.upload_url
@@ -68,7 +86,7 @@ export async function uploadEducationalFile(
       },
     },
   );
-  if (verifyError) throw invokeError(verifyError, 'Unable to verify the uploaded file.');
+  if (verifyError) throw await invokeError(verifyError, 'Unable to verify the uploaded file.');
   if (!verified || (verified as { verified?: boolean }).verified !== true) {
     throw new Error('Backblaze could not verify the uploaded object.');
   }
@@ -93,7 +111,7 @@ export async function getEducationalFileDownloadUrl(
   const { data, error } = await supabase.functions.invoke('b2-create-download-url', {
     body: { content_type: contentType, content_id: contentId },
   });
-  if (error) throw invokeError(error, 'Unable to authorize the download.');
+  if (error) throw await invokeError(error, 'Unable to authorize the download.');
   if (!data?.url) throw new Error('The download authorization response is invalid.');
   return data as { url: string; file_name?: string };
 }
@@ -106,5 +124,5 @@ export async function deleteEducationalFile(
   const { error } = await supabase.functions.invoke('b2-delete-file', {
     body: { content_type: contentType, content_id: contentId },
   });
-  if (error) throw invokeError(error, 'Unable to delete the file.');
+  if (error) throw await invokeError(error, 'Unable to delete the file.');
 }
