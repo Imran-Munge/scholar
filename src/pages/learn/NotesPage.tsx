@@ -156,8 +156,8 @@ export function NotesPage() {
     () =>
       filterSubjects.map((s) => ({
         value: s.id,
-        label: `${s.code} · ${s.name}`,
-        keywords: `${s.code} ${s.name}`,
+        label: `${s.code} · ${s.name} · ${s.assessment_type === 'practical' ? 'Practical' : s.assessment_type === 'theory_practical' ? 'Theory + Practical' : 'Theory'}`,
+        keywords: `${s.code} ${s.name} ${s.assessment_type || ''}`,
       })),
     [filterSubjects],
   );
@@ -1143,13 +1143,9 @@ export function NotesPage() {
                 value={form.watch('subject_id') || ''}
                 onValueChange={(val) => form.setValue('subject_id', val, { shouldValidate: true })}
                 options={modalSubjectOptions}
-                placeholder={
-                  subjects.length === 0
-                    ? 'No subjects configured yet (Admin can add under Academic Data)'
-                    : 'Select subject'
-                }
+                placeholder={modalSubjects.length === 0 ? 'No subjects for this branch and semester' : 'Select subject'}
                 searchPlaceholder="Search subject code or name..."
-                emptyMessage="No matching subjects found for selected filters."
+                emptyMessage="No MSBTE subjects found for this branch and semester yet."
               />
               <FormFieldError message={form.formState.errors.subject_id?.message} />
             </div>
