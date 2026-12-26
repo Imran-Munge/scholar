@@ -142,6 +142,7 @@ export interface Subject {
   name: string;
   code: string;
   credits: number;
+  assessment_type?: 'theory' | 'practical' | 'theory_practical';
   is_active: boolean;
   created_at: string;
   boards?: Board | null;
