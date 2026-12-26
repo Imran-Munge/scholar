@@ -12,15 +12,6 @@ export type ContentType =
 
 export type StorageProvider = 'supabase' | 'backblaze';
 
-export interface UploadAuthorization {
-  storage_file_id: string;
-  object_key: string;
-  upload_url: string;
-  expires_in: number;
-  bucket_name: string;
-  provider: 'backblaze';
-}
-
 export interface EducationalUploadResult {
   provider: 'backblaze';
   storage_file_id: string;
