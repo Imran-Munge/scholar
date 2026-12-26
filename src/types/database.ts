@@ -142,7 +142,12 @@ export interface Subject {
   name: string;
   code: string;
   credits: number;
-  assessment_type?: 'theory' | 'practical' | 'theory_practical';
+  assessment_type?: 'theory' | 'practical' | 'theory_practical' | 'self_learning' | null;
+  scheme?: string;
+  abbreviation?: string | null;
+  course_category?: string | null;
+  is_elective?: boolean;
+  elective_group?: string | null;
   is_active: boolean;
   created_at: string;
   boards?: Board | null;
