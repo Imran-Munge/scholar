@@ -21,10 +21,15 @@ export function originAllowed(origin: string): boolean {
     .filter(Boolean);
   // Cloudflare Pages production and preview hosts for this Scholar project.
   // Every function still verifies the signed-in profile and permissions.
-  const scholarPagesOrigin = origin.startsWith('https://') && (
-    origin === 'https://scholar-65q.pages.dev' || origin.endsWith('.scholar-65q.pages.dev')
-  );
-  return scholarPagesOrigin || configured.includes(origin);
+  const trustedProductionOrigins = new Set([
+    'https://scholar-65q.pages.dev',
+    'https://backbench.siketechnologies.com',
+  ]);
+  const scholarPagesPreview = origin.startsWith('https://')
+    && origin.endsWith('.scholar-65q.pages.dev');
+  return trustedProductionOrigins.has(origin)
+    || scholarPagesPreview
+    || configured.includes(origin);
 }
 
 export function jsonResponse(
