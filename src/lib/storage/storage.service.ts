@@ -6,7 +6,7 @@ import type {
   EducationalUploadResult,
   UploadAuthorization,
 } from './storage.types';
-import { validateEducationalFile } from './storage.validation';
+import { getEducationalFileMimeType, validateEducationalFile } from './storage.validation';
 
 function invokeError(error: unknown, fallback: string): Error {
   if (error && typeof error === 'object' && 'message' in error) {
@@ -21,6 +21,7 @@ export async function uploadEducationalFile(
 ): Promise<EducationalUploadResult> {
   const validationError = validateEducationalFile(file);
   if (validationError) throw new Error(validationError);
+  const mimeType = getEducationalFileMimeType(file);
   if (!supabase) throw new StorageConfigurationError('Supabase is not configured.');
 
   const { data: authorization, error: authorizationError } = await supabase.functions.invoke(
@@ -29,7 +30,7 @@ export async function uploadEducationalFile(
       body: {
         category,
         file_name: file.name,
-        mime_type: file.type,
+        mime_type: mimeType,
         file_size: file.size,
       },
     },
@@ -48,7 +49,7 @@ export async function uploadEducationalFile(
   const uploadResponse = await fetch(auth.upload_url, {
     method: 'PUT',
     headers: {
-      'Content-Type': file.type,
+      'Content-Type': mimeType,
     },
     body: file,
   });
@@ -63,7 +64,7 @@ export async function uploadEducationalFile(
         storage_file_id: auth.storage_file_id,
         object_key: auth.object_key,
         expected_size: file.size,
-        expected_mime_type: file.type,
+        expected_mime_type: mimeType,
       },
     },
   );
@@ -80,7 +81,7 @@ export async function uploadEducationalFile(
     url: '',
     file_name: file.name,
     file_size: file.size,
-    mime_type: file.type,
+    mime_type: mimeType,
   };
 }
 
