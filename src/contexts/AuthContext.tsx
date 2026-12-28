@@ -8,6 +8,7 @@ export interface SignupPayload {
   username: string;
   email: string;
   password: string;
+  date_of_birth: string;
   board_id?: string;
   college_id: string;
   course_id: string;
@@ -46,6 +47,7 @@ interface AuthContextValue {
   updatePassword: (code: string, newPassword: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
   retryProfileProvisioning: () => Promise<void>;
+  saveDateOfBirth: (dateOfBirth: string) => Promise<void>;
 }
 
 type PlatformRole = 'STUDENT' | 'AMBASSADOR' | 'ADMIN' | 'SUPER_ADMIN';
@@ -264,6 +266,33 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Profile provisioning did not return a database identity.');
     }
 
+    if (payload?.date_of_birth) {
+      const { error: dateOfBirthError } = await retryTransientSupabaseRequest(() =>
+        supabaseClient.rpc('set_my_date_of_birth', {
+          p_date_of_birth: payload.date_of_birth,
+        }),
+      );
+      if (dateOfBirthError) {
+        if (dateOfBirthError.message?.includes('AGE_RESTRICTED')) {
+          throw new Error('AGE_RESTRICTED');
+        }
+        throw new Error(`Unable to save date of birth: ${dateOfBirthError.message}`);
+      }
+    }
+
+    const { data: ageStatus, error: ageStatusError } = await retryTransientSupabaseRequest(() =>
+      supabaseClient.rpc('my_age_gate_status'),
+    );
+    if (ageStatusError) {
+      throw new Error(`Unable to check age eligibility: ${ageStatusError.message}`);
+    }
+    if (!ageStatus?.has_date_of_birth) {
+      throw new Error('AGE_GATE_REQUIRED');
+    }
+    if (!ageStatus?.is_adult) {
+      throw new Error('AGE_RESTRICTED');
+    }
+
     try {
       const { error: bootstrapError } = await withRequestTimeout(
         supabaseClient.functions.invoke('bootstrap-super-admin'),
@@ -409,6 +438,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       course_id: payload.course_id,
       year_id: payload.year_id,
       semester_id: payload.semester_id,
+      date_of_birth: payload.date_of_birth,
     };
 
     if (clerkSignUp.status === 'complete') {
@@ -612,6 +642,22 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [clerkSession?.isSignedIn, clerkUser, loading, profileError, retryProfileProvisioning]);
 
+  const saveDateOfBirth = async (dateOfBirth: string) => {
+    if (!supabaseClient) throw new Error('Supabase is not configured.');
+    const { error } = await retryTransientSupabaseRequest(() =>
+      supabaseClient.rpc('set_my_date_of_birth', {
+        p_date_of_birth: dateOfBirth,
+      }),
+    );
+    if (error) {
+      if (error.message?.includes('AGE_RESTRICTED')) {
+        throw new Error('Backbench is only available to people aged 18 or older.');
+      }
+      throw new Error(`Unable to save date of birth: ${error.message}`);
+    }
+    await retryProfileProvisioning();
+  };
+
   const hasPermission = useCallback(
     (permission: string) => platformAccess.permissions.includes(permission),
     [platformAccess.permissions],
@@ -643,6 +689,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePassword,
       refreshProfile,
       retryProfileProvisioning,
+      saveDateOfBirth,
     }}>
       {children}
     </AuthContext.Provider>
