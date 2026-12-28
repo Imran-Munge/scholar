@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useUser } from '@clerk/react';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -11,14 +11,18 @@ import { NoticeBanner } from '@/src/components/shared/Feedback';
 
 export function AgeGatePage() {
   const { isLoaded, isSignedIn } = useUser();
-  const { saveDateOfBirth, signOut } = useAuth();
+  const { saveDateOfBirth, signOut, profile, loading } = useAuth();
   const navigate = useNavigate();
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [restricted, setRestricted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  if (!isLoaded) {
+  useEffect(() => {
+    if (profile) navigate('/home', { replace: true });
+  }, [navigate, profile]);
+
+  if (!isLoaded || loading) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-neutral-500">Checking account...</div>;
   }
   if (!isSignedIn) {
