@@ -81,11 +81,12 @@ export function TermsPage() {
             <section>
               <h2 className="text-lg font-semibold text-neutral-950">Age and younger users</h2>
               <p className="mt-2">
-                Backbench's intended access policy is to welcome students of all ages, with no
-                minimum-age cutoff. People under 13, people aged 13–17, and adults may create and
-                use an account, subject to applicable law and feature-specific safety measures.
-                Open access does not mean every feature is suitable for every age, nor does it
-                waive any legal requirements that apply to children's personal data.
+                Backbench's intended product policy is to welcome students of all ages and it
+                does not currently impose a minimum-age gate in registration. Users of any age
+                may attempt to register, but access and processing remain subject to applicable
+                law and any parental or guardian consent that may be legally required. Open access
+                does not mean every feature is suitable for every age, nor does it waive legal
+                requirements that apply to children's personal data.
               </p>
               <p className="mt-3">
                 The operator has not confirmed that a verified age-check, parental-consent process,
