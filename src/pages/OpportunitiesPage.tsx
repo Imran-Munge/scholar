@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Briefcase, ExternalLink, Plus, Search, Trophy } from 'lucide-react';
+import { AdSlot } from '@/src/components/ads/AdSlot';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { supabase } from '@/src/lib/supabase';
 import { formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
@@ -371,8 +372,9 @@ export function OpportunitiesPage() {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredInternships.map((item) => (
-                <Card key={item.id}>
+              {filteredInternships.map((item, index) => (
+                <Fragment key={item.id}>
+                <Card>
                   <CardHeader className="pb-2">
                     <CardTitle>{item.title}</CardTitle>
                     <CardDescription>
@@ -404,6 +406,8 @@ export function OpportunitiesPage() {
                     </div>
                   </CardContent>
                 </Card>
+                {index === 7 && <AdSlot placement="opportunities" />}
+                </Fragment>
               ))}
             </div>
           )}
@@ -420,8 +424,9 @@ export function OpportunitiesPage() {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredHackathons.map((item) => (
-                <Card key={item.id}>
+              {filteredHackathons.map((item, index) => (
+                <Fragment key={item.id}>
+                <Card>
                   <CardHeader className="pb-2">
                     <CardTitle>{item.title}</CardTitle>
                     <CardDescription>
@@ -457,6 +462,8 @@ export function OpportunitiesPage() {
                     </div>
                   </CardContent>
                 </Card>
+                {index === 7 && <AdSlot placement="opportunities" />}
+                </Fragment>
               ))}
             </div>
           )}
