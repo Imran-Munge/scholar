@@ -1011,7 +1011,7 @@ export function NotesPage() {
                     </div>
                   </CardContent>
                 </Card>
-                {index === 7 && <AdSlot placement="notes" />}
+                {index === Math.min(3, notes.length - 1) && <AdSlot placement="notes" />}
                 </Fragment>
               );
             })}

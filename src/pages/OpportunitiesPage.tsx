@@ -406,7 +406,7 @@ export function OpportunitiesPage() {
                     </div>
                   </CardContent>
                 </Card>
-                {index === 7 && <AdSlot placement="opportunities" />}
+                {index === Math.min(3, filteredInternships.length - 1) && <AdSlot placement="opportunities" />}
                 </Fragment>
               ))}
             </div>
@@ -462,7 +462,7 @@ export function OpportunitiesPage() {
                     </div>
                   </CardContent>
                 </Card>
-                {index === 7 && <AdSlot placement="opportunities" />}
+                {index === Math.min(3, filteredHackathons.length - 1) && <AdSlot placement="opportunities" />}
                 </Fragment>
               ))}
             </div>
