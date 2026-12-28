@@ -3,17 +3,14 @@
 This repository contains a disabled-by-default AdSense integration. Ads do not render unless all of the following are true:
 
 - `VITE_ADS_ENABLED=true`
-- `VITE_ADSENSE_CLIENT_ID=ca-pub-<16 digits>`
+- `VITE_ADSENSE_CLIENT_ID=ca-pub-5897007474705624`
 - A valid numeric slot ID is configured for the relevant placement.
 
-## Create and activate the account
+## Account and site status
 
-1. Create an account at https://www.google.com/adsense/start/.
-2. Complete identity, contact, and payment details using the legal payee information that matches the bank/tax records.
-3. Add `https://backbench.siketechnologies.com` under AdSense > Sites.
-4. Follow the exact site-connection instructions AdSense gives for the account. Do not invent a publisher ID or ads.txt entry.
-5. Request review only after the public site, privacy disclosures, content, navigation, and crawler access are ready.
-6. Wait until the site status is **Ready** before enabling ads. Approval can take several days and sometimes 2–4 weeks.
+The AdSense publisher account is `ca-pub-5897007474705624`. The root domain `siketechnologies.com` has been approved according to the account owner. Backbench is hosted at `https://backbench.siketechnologies.com`, a subdomain of that root domain; do not attempt to add it as a separate site unless AdSense explicitly instructs otherwise.
+
+Keep the feature flag disabled until privacy disclosures, applicable consent requirements, and production configuration have been checked.
 
 ## Required legal and privacy work before serving ads
 
@@ -29,21 +26,27 @@ Do not target ads using student profiles, academic details, messages, or other s
 
 ## Crawler access
 
-Backbench's learning and opportunity pages are authenticated. Before requesting review, check AdSense's current crawler-access requirements and configure crawler login access in AdSense if Google needs to inspect protected content. Never make private student content publicly accessible merely to help the crawler.
+Backbench's learning and opportunity pages are authenticated. Check AdSense's current crawler-access requirements if Google needs to inspect protected content. Never make private student content publicly accessible merely to help the crawler.
 
-## Environment variables
+## Cloudflare Pages environment variables
 
-Set these in the production hosting environment only after AdSense has issued the real values:
+Set these in the Backbench Cloudflare Pages project. Keep the feature flag `false` until the privacy and consent prerequisites are complete.
 
 ```dotenv
 VITE_ADS_ENABLED=false
-VITE_ADSENSE_CLIENT_ID=
-VITE_ADSENSE_SLOT_NOTES=
-VITE_ADSENSE_SLOT_PAPERS=
-VITE_ADSENSE_SLOT_OPPORTUNITIES=
+VITE_ADSENSE_CLIENT_ID=ca-pub-5897007474705624
+VITE_ADSENSE_SLOT_NOTES=7446117731
+VITE_ADSENSE_SLOT_PAPERS=2006922946
+VITE_ADSENSE_SLOT_OPPORTUNITIES=4819954394
 ```
 
-After approval, set the real publisher ID and individual ad unit IDs, test with the global flag still false in preview, then enable production deliberately.
+These are the three responsive display ad units created for Backbench:
+
+- Notes: `7446117731`
+- Question Papers: `2006922946`
+- Opportunities: `4819954394`
+
+After adding the variables, trigger a new Cloudflare Pages deployment so Vite embeds the values into the client build. Do not turn on `VITE_ADS_ENABLED` until the policy and consent review is complete.
 
 ## Placement and exclusions
 
@@ -56,10 +59,4 @@ The placement is not rendered when there are fewer than eight items, when creden
 
 ## ads.txt
 
-Do not create a placeholder ads.txt. Once AdSense provides the account-specific seller line, add the exact line from AdSense to `public/ads.txt`, typically in this format:
-
-```text
-google.com, pub-<your-16-digit-publisher-id>, DIRECT, f08c47fec0942fa0
-```
-
-Then verify `https://backbench.siketechnologies.com/ads.txt` and check the ads.txt status in AdSense.
+Do not create a placeholder ads.txt. Use the exact seller line supplied by AdSense in the account's ads.txt instructions. Then verify `https://backbench.siketechnologies.com/ads.txt` and check the ads.txt status in AdSense.
