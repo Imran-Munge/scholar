@@ -802,7 +802,7 @@ export function QuestionPapersPage() {
                     </div>
                   </CardContent>
                 </Card>
-                {index === 7 && <AdSlot placement="question-papers" />}
+                {index === Math.min(3, papers.length - 1) && <AdSlot placement="question-papers" />}
                 </Fragment>
               );
             })}
