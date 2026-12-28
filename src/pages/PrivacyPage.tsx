@@ -152,12 +152,13 @@ export function PrivacyPage() {
             <section>
               <h2 className="text-lg font-semibold text-neutral-950">7. Children and younger users</h2>
               <p className="mt-2">
-                Backbench's intended access policy is to welcome students of all ages. There is no
-                minimum-age cutoff: people under 13, people aged 13–17, and adults may create and
-                use an account, subject to applicable law and feature-specific safety measures.
-                We do not currently operate a verified age-check or parental-consent flow. Open
-                access must not be understood as a statement that every feature is suitable for
-                every age or that legally required child protections have already been implemented.
+                Backbench's intended product policy is to welcome students of all ages and it does
+                not currently impose a minimum-age gate in registration. Users of any age may
+                attempt to register; access and processing remain subject to applicable law and
+                any parental or guardian consent that may be legally required. We do not currently
+                operate a verified age-check or parental-consent flow. Open access must not be
+                understood as a statement that every feature is suitable for every age or that
+                legally required child protections have already been implemented.
               </p>
               <p className="mt-3">
                 Under India's Digital Personal Data Protection Act, a person under 18 is a child.
