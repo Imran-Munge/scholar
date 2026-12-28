@@ -86,6 +86,30 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (profileError === 'AGE_GATE_REQUIRED') {
+    return <Navigate to="/age-check" replace state={{ from: location }} />;
+  }
+
+  if (profileError === 'AGE_RESTRICTED') {
+    return (
+      <>
+        {privatePageSeo}
+        <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6">
+          <div className="max-w-md space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h1 className="text-lg font-semibold text-neutral-950">Backbench is 18+ only</h1>
+            <p role="alert" className="text-sm text-neutral-600">
+              Backbench accounts are available only to people aged 18 or older. You cannot access
+              the platform with the date of birth provided.
+            </p>
+            <Button type="button" className="w-full" onClick={() => void signOut()}>
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   if (profileError) {
     return (
       <>

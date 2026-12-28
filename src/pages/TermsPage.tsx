@@ -5,8 +5,8 @@ function DraftNotice() {
   return (
     <aside className="mt-6 rounded-xl border border-neutral-300 bg-neutral-100 p-4 text-sm leading-6 text-neutral-700">
       <strong className="font-semibold text-neutral-950">Draft for review — not final.</strong>{' '}
-      This document needs legal review, including the operator’s registered details, user-content
-      terms, age/guardian-consent process, and any applicable liability or dispute provisions.
+      This document needs legal review, including the operator’s registered details, adult-only
+      access policy, user-content terms, and any applicable liability or dispute provisions.
     </aside>
   );
 }
@@ -81,22 +81,18 @@ export function TermsPage() {
             <section>
               <h2 className="text-lg font-semibold text-neutral-950">Age and younger users</h2>
               <p className="mt-2">
-                Backbench's intended product policy is to welcome students of all ages and it
-                does not currently impose a minimum-age gate in registration. Users of any age
-                may attempt to register, but access and processing remain subject to applicable
-                law and any parental or guardian consent that may be legally required. Open access
-                does not mean every feature is suitable for every age, nor does it waive legal
-                requirements that apply to children's personal data.
+                Backbench is available only to people aged 18 or older. You must provide an
+                accurate date of birth during registration or before accessing the service through
+                Google sign-in. If your supplied date of birth indicates that you are under 18,
+                you may not create or use a Backbench account.
               </p>
               <p className="mt-3">
-                The operator has not confirmed that a verified age-check, parental-consent process,
-                or complete child-safety programme is implemented. Privacy-first defaults,
-                age-appropriate reporting and moderation, data minimisation, and any legally
-                required parental-consent controls must be implemented and tested before the
-                relevant processing or features are offered. These draft terms do not represent
-                planned safeguards as existing functionality. Users and guardians can contact
-                the operator with safety or privacy concerns using the contact details on the
-                Privacy Policy page.
+                The age check uses the date of birth you provide and is not currently an independent
+                identity or age-verification service. You must not misrepresent your age or use
+                another person's details to bypass this restriction. If we become aware that an
+                account belongs to someone under 18, we may restrict, suspend, or deactivate it
+                and take appropriate steps regarding its data. These terms do not waive any legal
+                obligations that may apply if information about an under-18 person is processed.
               </p>
             </section>
 

@@ -43,6 +43,24 @@ export function validateLearningFile(file: File | null): string | null {
   return null;
 }
 
+export function isAtLeast18(dateValue: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return false;
+  const [year, month, day] = dateValue.split('-').map(Number);
+  const birthDate = new Date(year, month - 1, day);
+  if (
+    birthDate.getFullYear() !== year ||
+    birthDate.getMonth() !== month - 1 ||
+    birthDate.getDate() !== day
+  ) return false;
+  const today = new Date();
+  const eighteenthBirthday = new Date(
+    birthDate.getFullYear() + 18,
+    birthDate.getMonth(),
+    birthDate.getDate(),
+  );
+  return eighteenthBirthday <= today;
+}
+
 export const signupSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   username: z
@@ -54,6 +72,10 @@ export const signupSchema = z.object({
     .regex(/^[a-z0-9_]+$/, 'Use lowercase letters, numbers, or underscores only'),
   email: z.string().trim().email('Enter a valid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+  date_of_birth: z
+    .string()
+    .min(1, 'Enter your date of birth')
+    .refine(isAtLeast18, 'Backbench is only available to people aged 18 or older.'),
   board_id: z.string().optional().or(z.literal('')),
   college_id: z.string().min(1, 'Select your college'),
   course_id: z.string().min(1, 'Select your course / department'),

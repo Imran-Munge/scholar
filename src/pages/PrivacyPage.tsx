@@ -5,8 +5,8 @@ function DraftNotice() {
   return (
     <aside className="mt-6 rounded-xl border border-neutral-300 bg-neutral-100 p-4 text-sm leading-6 text-neutral-700">
       <strong className="font-semibold text-neutral-950">Draft for review — not a final legal notice.</strong>{' '}
-      Advertising remains disabled while this policy and the related age, consent, and data-handling
-      controls are reviewed. This draft does not confirm that those controls are implemented.
+      Advertising remains disabled while this policy, the 18+ access gate, and related data-handling
+      controls are reviewed. This draft does not confirm that all operational or legal requirements are complete.
     </aside>
   );
 }
@@ -46,7 +46,7 @@ export function PrivacyPage() {
               <h2 className="text-lg font-semibold text-neutral-950">2. Information we process</h2>
               <p className="mt-2">Depending on the features you use, Backbench may process:</p>
               <ul className="mt-3 list-disc space-y-2 pl-6">
-                <li>Account and authentication details, such as your email address, account identifiers, and sign-in information.</li>
+                <li>Account and authentication details, such as your email address, account identifiers, date of birth supplied for the 18+ eligibility check, and sign-in information.</li>
                 <li>Profile and academic details you choose to provide, such as your name, profile photo, college, course, branch, semester, and academic interests.</li>
                 <li>Content you create, upload, or share, including notes, question papers, messages, community posts, reviews, projects, internship or hackathon information, and support requests.</li>
                 <li>Technical and security information needed to operate the service, such as device and browser details, IP address, timestamps, diagnostic information, and security events, where made available by the service or its providers.</li>
@@ -152,36 +152,25 @@ export function PrivacyPage() {
             <section>
               <h2 className="text-lg font-semibold text-neutral-950">7. Children and younger users</h2>
               <p className="mt-2">
-                Backbench's intended product policy is to welcome students of all ages and it does
-                not currently impose a minimum-age gate in registration. Users of any age may
-                attempt to register; access and processing remain subject to applicable law and
-                any parental or guardian consent that may be legally required. We do not currently
-                operate a verified age-check or parental-consent flow. Open access must not be
-                understood as a statement that every feature is suitable for every age or that
-                legally required child protections have already been implemented.
+                Backbench is intended exclusively for adults aged 18 and above. Users must provide
+                a date of birth during registration or before accessing the service through Google
+                sign-in. Accounts whose supplied date of birth indicates an age below 18 are not
+                permitted to use Backbench.
               </p>
               <p className="mt-3">
-                Under India's Digital Personal Data Protection Act, a person under 18 is a child.
-                As of the date of this draft, the Act's child-data provisions (including section 9)
-                and Rule 10 of the Digital Personal Data Protection Rules, 2025 are scheduled to
-                commence on 13 May 2027 under the published commencement notifications. Those
-                provisions provide for verifiable parental or lawful-guardian consent and restrict
-                tracking, behavioural monitoring, and targeted advertising directed at children,
-                subject to applicable exemptions and any later legal changes. Backbench must
-                implement and verify the safeguards, consent arrangements, and age-appropriate
-                protections required by applicable law before the relevant processing or features
-                are offered. This draft does not claim that a verified parental-consent process or
-                complete child-safety programme is already implemented. Advertising must remain
-                disabled until the required safeguards and consent controls are in place.
+                The date of birth is self-declared and checked by the application against the
+                18-year threshold. Backbench does not currently verify the date of birth against
+                a government identity document or an independent age-verification provider. A
+                self-declared age check is not proof of identity or age, and we cannot guarantee
+                that an under-18 person will never attempt to misrepresent their age.
               </p>
               <p className="mt-3">
-                We aim to use privacy-first defaults, collect only information needed to operate
-                the service, and provide reporting, blocking, and moderation protections appropriate
-                to the features available. The actual availability and effectiveness of each
-                protection must be verified in the live product before this notice is final.
-                Parents or lawful guardians with concerns about a child's information may contact
-                us using the details below. We may need sufficient information to verify authority
-                and locate the relevant account before acting on a request.
+                If we become aware that an account belongs to someone under 18, we may restrict,
+                suspend, or deactivate that account and take appropriate steps regarding the
+                associated personal information. The 18+ access policy does not remove any legal
+                obligations that may apply if we become aware that a child’s personal data has
+                been collected or processed. We do not offer a parental-consent route for under-18
+                access because the service is intended for adults only.
               </p>
             </section>
 
@@ -265,9 +254,9 @@ export function PrivacyPage() {
                 <li>Verify the proprietor's registered name, full business address, and grievance contact details.</li>
                 <li>Confirm each listed provider is active in production and document its role, data categories, processing locations, and privacy notice.</li>
                 <li>Document retention periods, backup expiry, account deletion, and provider-side deletion procedures.</li>
-                <li>Keep the intended no-minimum-age access policy only after legal review confirms the lawful basis and safeguards for users under 18, including under-13 users.</li>
-                <li>Implement and test age-appropriate privacy defaults, reporting, blocking, moderation, data minimisation, and any legally required parental-consent process; do not describe planned controls as already live.</li>
-                <li>Prevent prohibited tracking, behavioural monitoring, and targeted advertising to children when the applicable requirements take effect, and verify any exemptions relied upon.</li>
+                <li>Maintain and test the 18+ age gate across email registration, Google sign-in, account recovery, and every protected application route.</li>
+                <li>Document how suspected under-18 accounts are reported, restricted, and handled, including deletion and legal-retention exceptions.</li>
+                <li>Do not treat a self-declared date of birth as independent age verification or as a waiver of obligations that apply if a child’s data is processed.</li>
                 <li>Configure required consent before ads or non-essential advertising storage are activated, including a Google-certified CMP with IAB TCF support where required for personalised ads in the EEA, UK, and Switzerland.</li>
                 <li>Verify final Google AdSense disclosures and the actual ad technology partners selected in the AdSense account.</li>
               </ul>
