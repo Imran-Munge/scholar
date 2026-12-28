@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { deleteEducationalFile, getEducationalFileDownloadUrl, uploadEducational
 import { formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
 import { questionPaperSchema, validateLearningFile } from '@/src/lib/validators';
 import type { QuestionPaper } from '@/src/types/database';
+import { AdSlot } from '@/src/components/ads/AdSlot';
 import { LearnSubnav } from '@/src/components/learn/LearnSubnav';
 import { PaginationBar } from '@/src/components/learn/PaginationBar';
 import { ReportDialog } from '@/src/components/learn/ReportDialog';
@@ -689,11 +690,12 @@ export function QuestionPapersPage() {
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {papers.map((qp) => {
+            {papers.map((qp, index) => {
               const isOwner = qp.uploaded_by === user?.id;
               const isBookmarked = bookmarkedIds.has(qp.id);
               return (
-                <Card key={qp.id}>
+                <Fragment key={qp.id}>
+                <Card>
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
@@ -800,6 +802,8 @@ export function QuestionPapersPage() {
                     </div>
                   </CardContent>
                 </Card>
+                {index === 7 && <AdSlot placement="question-papers" />}
+                </Fragment>
               );
             })}
           </div>
