@@ -8,6 +8,7 @@ import { LoginPage } from '@/src/pages/auth/LoginPage';
 
 
 const SignupPage = lazy(() => import('@/src/pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
+const AgeGatePage = lazy(() => import('@/src/pages/auth/AgeGatePage').then((m) => ({ default: m.AgeGatePage })));
 const ForgotPasswordPage = lazy(() => import('@/src/pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('@/src/pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const HomePage = lazy(() => import('@/src/pages/HomePage').then((m) => ({ default: m.HomePage })));
@@ -105,6 +106,7 @@ export default function App() {
               </PublicOnlyRoute>
             }
           />
+          <Route path="/age-check" element={<AgeGatePage />} />
           <Route
             path="/forgot-password"
             element={
