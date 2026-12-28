@@ -266,7 +266,7 @@ export function PrivacyPage() {
                 <li>Document retention periods, backup expiry, account deletion, and provider-side deletion procedures.</li>
                 <li>Keep the intended no-minimum-age access policy only after legal review confirms the lawful basis and safeguards for users under 18, including under-13 users.</li>
                 <li>Implement and test age-appropriate privacy defaults, reporting, blocking, moderation, data minimisation, and any legally required parental-consent process; do not describe planned controls as already live.</li>
-                <li>Prevent prohibited tracking, behavioural monitoring, and targeted advertising to children when the applicable requirements take effect, and verify any exemptions relied upon.
+                <li>Prevent prohibited tracking, behavioural monitoring, and targeted advertising to children when the applicable requirements take effect, and verify any exemptions relied upon.</li>
                 <li>Configure required consent before ads or non-essential advertising storage are activated, including a Google-certified CMP with IAB TCF support where required for personalised ads in the EEA, UK, and Switzerland.</li>
                 <li>Verify final Google AdSense disclosures and the actual ad technology partners selected in the AdSense account.</li>
               </ul>
