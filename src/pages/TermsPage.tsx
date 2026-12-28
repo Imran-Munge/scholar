@@ -81,9 +81,22 @@ export function TermsPage() {
             <section>
               <h2 className="text-lg font-semibold text-neutral-950">Age and younger users</h2>
               <p className="mt-2">
-                The owner has specified no minimum age for Backbench, but the codebase does not
-                establish an age-verification or parental-consent flow. The rules and safeguards for
-                younger users need legal review before these terms can be final.
+                Backbench's intended product policy is to welcome students of all ages and it
+                does not currently impose a minimum-age gate in registration. Users of any age
+                may attempt to register, but access and processing remain subject to applicable
+                law and any parental or guardian consent that may be legally required. Open access
+                does not mean every feature is suitable for every age, nor does it waive legal
+                requirements that apply to children's personal data.
+              </p>
+              <p className="mt-3">
+                The operator has not confirmed that a verified age-check, parental-consent process,
+                or complete child-safety programme is implemented. Privacy-first defaults,
+                age-appropriate reporting and moderation, data minimisation, and any legally
+                required parental-consent controls must be implemented and tested before the
+                relevant processing or features are offered. These draft terms do not represent
+                planned safeguards as existing functionality. Users and guardians can contact
+                the operator with safety or privacy concerns using the contact details on the
+                Privacy Policy page.
               </p>
             </section>
 

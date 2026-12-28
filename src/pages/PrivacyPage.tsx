@@ -152,24 +152,33 @@ export function PrivacyPage() {
             <section>
               <h2 className="text-lg font-semibold text-neutral-950">7. Children and younger users</h2>
               <p className="mt-2">
-                Backbench currently has no minimum age set by the operator and does not currently
-                have a verified age-check or parental-consent flow. Students may therefore include
-                people under 18. This is an unresolved compliance and product-safety issue; this
-                statement is not a claim that the service is approved for independent use by children.
+                Backbench's intended product policy is to welcome students of all ages and it does
+                not currently impose a minimum-age gate in registration. Users of any age may
+                attempt to register; access and processing remain subject to applicable law and
+                any parental or guardian consent that may be legally required. We do not currently
+                operate a verified age-check or parental-consent flow. Open access must not be
+                understood as a statement that every feature is suitable for every age or that
+                legally required child protections have already been implemented.
               </p>
               <p className="mt-3">
-                Under India's Digital Personal Data Protection Act, a person under 18 is a child. As of
-                the date of this draft, the Act's child-data provisions (including section 9) and
-                Rule 10 of the Digital Personal Data Protection Rules, 2025 are scheduled to
+                Under India's Digital Personal Data Protection Act, a person under 18 is a child.
+                As of the date of this draft, the Act's child-data provisions (including section 9)
+                and Rule 10 of the Digital Personal Data Protection Rules, 2025 are scheduled to
                 commence on 13 May 2027 under the published commencement notifications. Those
                 provisions provide for verifiable parental or lawful-guardian consent and restrict
                 tracking, behavioural monitoring, and targeted advertising directed at children,
-                subject to applicable exemptions and any later legal changes. Backbench is
-                preparing for these requirements now; this draft does not claim that an age-check
-                or verified parental-consent process is already implemented. Advertising must
-                remain disabled until the required safeguards and consent controls are in place.
+                subject to applicable exemptions and any later legal changes. Backbench must
+                implement and verify the safeguards, consent arrangements, and age-appropriate
+                protections required by applicable law before the relevant processing or features
+                are offered. This draft does not claim that a verified parental-consent process or
+                complete child-safety programme is already implemented. Advertising must remain
+                disabled until the required safeguards and consent controls are in place.
               </p>
               <p className="mt-3">
+                We aim to use privacy-first defaults, collect only information needed to operate
+                the service, and provide reporting, blocking, and moderation protections appropriate
+                to the features available. The actual availability and effectiveness of each
+                protection must be verified in the live product before this notice is final.
                 Parents or lawful guardians with concerns about a child's information may contact
                 us using the details below. We may need sufficient information to verify authority
                 and locate the relevant account before acting on a request.
@@ -256,8 +265,9 @@ export function PrivacyPage() {
                 <li>Verify the proprietor's registered name, full business address, and grievance contact details.</li>
                 <li>Confirm each listed provider is active in production and document its role, data categories, processing locations, and privacy notice.</li>
                 <li>Document retention periods, backup expiry, account deletion, and provider-side deletion procedures.</li>
-                <li>Resolve the no-minimum-age position with an age and parental-consent design that meets applicable requirements.</li>
-                <li>Implement controls to prevent prohibited tracking and targeted advertising to children.</li>
+                <li>Keep the intended no-minimum-age access policy only after legal review confirms the lawful basis and safeguards for users under 18, including under-13 users.</li>
+                <li>Implement and test age-appropriate privacy defaults, reporting, blocking, moderation, data minimisation, and any legally required parental-consent process; do not describe planned controls as already live.</li>
+                <li>Prevent prohibited tracking, behavioural monitoring, and targeted advertising to children when the applicable requirements take effect, and verify any exemptions relied upon.</li>
                 <li>Configure required consent before ads or non-essential advertising storage are activated, including a Google-certified CMP with IAB TCF support where required for personalised ads in the EEA, UK, and Switzerland.</li>
                 <li>Verify final Google AdSense disclosures and the actual ad technology partners selected in the AdSense account.</li>
               </ul>
