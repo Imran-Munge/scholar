@@ -50,13 +50,13 @@ After adding the variables, trigger a new Cloudflare Pages deployment so Vite em
 
 ## Placement and exclusions
 
-- Notes: one responsive display unit after the eighth note in the current result page.
-- Question papers: one responsive display unit after the eighth paper in the current result page.
-- Opportunities: one responsive display unit after the eighth internship or hackathon in the selected tab.
+- Notes: one responsive display unit after the fourth note, or after the last note when fewer than four are shown.
+- Question papers: one responsive display unit after the fourth paper, or after the last paper when fewer than four are shown.
+- Opportunities: one responsive display unit after the fourth item, or after the last item when fewer than four are shown, in the selected tab.
 - No ads in messaging, login/signup, password reset, profile, admin, practice/quiz flows, live sessions, or public informational pages.
 
-The placement is not rendered when there are fewer than eight items, when credentials are missing, when the feature flag is off, or when the AdSense script fails. The AdSense script is loaded only when an eligible placement is mounted. Existing application data, routes, and workflows are not coupled to advertising.
+The placement is rendered when at least one result exists and the required credentials and feature flag are configured. It remains hidden when the feature flag is off, credentials are missing, or the AdSense script fails. The AdSense script is loaded only when an eligible placement is mounted. Existing application data, routes, and workflows are not coupled to advertising.
 
 ## ads.txt
 
-Do not create a placeholder ads.txt. Use the exact seller line supplied by AdSense in the account's ads.txt instructions. Then verify `https://backbench.siketechnologies.com/ads.txt` and check the ads.txt status in AdSense.
+The repository serves `public/ads.txt` at `https://backbench.siketechnologies.com/ads.txt`. The seller record must exactly match the publisher account's AdSense-provided line. After deployment, verify the URL returns HTTP 200 with plain text and check the ads.txt status in AdSense.
