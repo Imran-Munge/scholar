@@ -158,14 +158,16 @@ export function PrivacyPage() {
                 statement is not a claim that the service is approved for independent use by children.
               </p>
               <p className="mt-3">
-                Under India's Digital Personal Data Protection framework, a person under 18 is a
-                child. The framework provides for verifiable parental or lawful-guardian consent
-                before processing a child's personal data and restricts tracking, behavioural
-                monitoring, and targeted advertising directed at children, subject to applicable
-                commencement provisions and exemptions. Before enabling advertising or treating
-                this notice as final, Backbench must establish an age-appropriate approach,
-                parental-consent process where required, and controls to prevent prohibited
-                tracking or targeted advertising to children.
+                Under India's Digital Personal Data Protection Act, a person under 18 is a child. As of
+                the date of this draft, the Act's child-data provisions (including section 9) and
+                Rule 10 of the Digital Personal Data Protection Rules, 2025 are scheduled to
+                commence on 13 May 2027 under the published commencement notifications. Those
+                provisions provide for verifiable parental or lawful-guardian consent and restrict
+                tracking, behavioural monitoring, and targeted advertising directed at children,
+                subject to applicable exemptions and any later legal changes. Backbench is
+                preparing for these requirements now; this draft does not claim that an age-check
+                or verified parental-consent process is already implemented. Advertising must
+                remain disabled until the required safeguards and consent controls are in place.
               </p>
               <p className="mt-3">
                 Parents or lawful guardians with concerns about a child's information may contact
