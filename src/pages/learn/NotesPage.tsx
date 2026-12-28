@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import { deleteEducationalFile, getEducationalFileDownloadUrl, uploadEducational
 import { formatFileSize, formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
 import { noteSchema, validateLearningFile } from '@/src/lib/validators';
 import type { Note } from '@/src/types/database';
+import { AdSlot } from '@/src/components/ads/AdSlot';
 import { LearnSubnav } from '@/src/components/learn/LearnSubnav';
 import { PaginationBar } from '@/src/components/learn/PaginationBar';
 import { ReportDialog } from '@/src/components/learn/ReportDialog';
@@ -871,13 +872,14 @@ export function NotesPage() {
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {notes.map((note) => {
+            {notes.map((note, index) => {
               const isOwner = note.author_id === user?.id;
               const isBookmarked = bookmarkedIds.has(note.id);
               const isUsefulVoted = usefulVotedIds.has(note.id);
 
               return (
-                <Card key={note.id} className="flex flex-col justify-between">
+                <Fragment key={note.id}>
+                <Card className="flex flex-col justify-between">
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0">
@@ -1009,6 +1011,8 @@ export function NotesPage() {
                     </div>
                   </CardContent>
                 </Card>
+                {index === 7 && <AdSlot placement="notes" />}
+                </Fragment>
               );
             })}
           </div>
