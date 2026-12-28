@@ -84,6 +84,7 @@ export function SignupPage() {
       username: '',
       email: '',
       password: '',
+      date_of_birth: '',
       board_id: '',
       college_id: '',
       course_id: '',
@@ -299,6 +300,11 @@ export function SignupPage() {
           {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
         </Button>
 
+        <p className="text-center text-xs text-neutral-500">
+          Backbench is exclusively for adults aged 18 and above. Google sign-up will ask for your
+          date of birth before app access is enabled.
+        </p>
+
         <div className="relative flex items-center py-1">
           <div className="flex-grow border-t border-neutral-200" />
           <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
@@ -344,6 +350,20 @@ export function SignupPage() {
               {...register('password')}
             />
             <FormFieldError message={errors.password?.message} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="date_of_birth">Date of birth</Label>
+            <Input
+              id="date_of_birth"
+              type="date"
+              autoComplete="bday"
+              {...register('date_of_birth')}
+            />
+            <FormFieldError message={errors.date_of_birth?.message} />
+            <p className="text-xs text-neutral-500">
+              You must be at least 18 years old to create a Backbench account.
+            </p>
           </div>
 
           <div className="space-y-1.5">
