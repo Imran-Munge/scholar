@@ -139,6 +139,9 @@ export function CommunityPage() {
 
   // Filters & drafts
   const [studentQuery, setStudentQuery] = useState('');
+  const [reportingStudent, setReportingStudent] = useState<Profile | null>(null);
+  const [studentReportReason, setStudentReportReason] = useState('');
+  const [studentReportSubmitting, setStudentReportSubmitting] = useState(false);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commModalOpen, setCommModalOpen] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -700,35 +703,75 @@ export function CommunityPage() {
     const isBlocked = blocks.some((b) => b.blocked_id === targetUserId);
     try {
       if (isBlocked) {
-        await supabase
+        const { error: deleteError } = await supabase
           .from('blocks')
           .delete()
           .eq('blocker_id', user.id)
           .eq('blocked_id', targetUserId);
+        if (deleteError) throw deleteError;
       } else {
-        await supabase.from('blocks').insert({
+        const { error: insertError } = await supabase.from('blocks').insert({
           blocker_id: user.id,
           blocked_id: targetUserId,
         });
+        if (insertError) throw insertError;
+        if (activeConversation) {
+          const peerId = activeConversation.participant_one_id === user.id
+            ? activeConversation.participant_two_id
+            : activeConversation.participant_one_id;
+          if (peerId === targetUserId) {
+            setActiveConversationId(null);
+            setSearchParams({ tab: 'messages' }, { replace: true });
+          }
+        }
       }
       await loadCommunityData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update block list');
+      setError(formatChatError(err, 'Unable to update block list'));
+    }
+  };
+
+  const handleReportStudent = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !user?.id || !reportingStudent || !studentReportReason.trim()) return;
+    setStudentReportSubmitting(true);
+    setError(null);
+    try {
+      const { error: reportError } = await supabase.from('reports').insert({
+        reporter_id: user.id,
+        target_type: 'profile',
+        target_id: reportingStudent.id,
+        reason: studentReportReason.trim(),
+      });
+      if (reportError) {
+        if (reportError.code === '23505') throw new Error('You already have an open report for this student.');
+        throw reportError;
+      }
+      setReportingStudent(null);
+      setStudentReportReason('');
+    } catch (err) {
+      setError(formatChatError(err, 'Unable to submit student report'));
+    } finally {
+      setStudentReportSubmitting(false);
     }
   };
 
   const handleReportPost = async (postId: string) => {
     if (!supabase || !user?.id) return;
     try {
-      await supabase.from('reports').insert({
+      const { error: reportError } = await supabase.from('reports').insert({
         reporter_id: user.id,
         target_type: 'community_post',
         target_id: postId,
         reason: 'Reported by community member for review',
       });
+      if (reportError) {
+        if (reportError.code === '23505') throw new Error('You already have an open report for this post.');
+        throw reportError;
+      }
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit report');
+      setError(formatChatError(err, 'Unable to submit report'));
     }
   };
 
@@ -1240,14 +1283,28 @@ export function CommunityPage() {
                             <MessageSquare className="h-3.5 w-3.5" />
                             Message
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleToggleBlock(stud.id)}
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            {isBlocked ? 'Unblock' : 'Block'}
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setStudentReportReason('');
+                                setReportingStudent(stud);
+                              }}
+                              aria-label={`Report ${stud.name}`}
+                            >
+                              <Flag className="h-3.5 w-3.5" />
+                              Report
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void handleToggleBlock(stud.id)}
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              {isBlocked ? 'Unblock' : 'Block'}
+                            </Button>
+                          </div>
                         </div>
                       )}
                     </CardContent>
@@ -1257,6 +1314,46 @@ export function CommunityPage() {
             </div>
           )}
         </TabsContent>
+
+        <Dialog open={Boolean(reportingStudent)} onOpenChange={(open) => {
+          if (!open && !studentReportSubmitting) {
+            setReportingStudent(null);
+            setStudentReportReason('');
+          }
+        }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Report student</DialogTitle>
+              <DialogDescription>
+                Report {reportingStudent?.name || 'this student'} for harassment, impersonation,
+                inappropriate contact, safety concerns, or another community issue. Reports are
+                sent to the moderation team for review.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleReportStudent} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="student-report-reason">What happened?</Label>
+                <Textarea
+                  id="student-report-reason"
+                  value={studentReportReason}
+                  onChange={(event) => setStudentReportReason(event.target.value)}
+                  placeholder="Describe the behaviour and include relevant context. Do not include passwords or unnecessary sensitive information."
+                  maxLength={2000}
+                  required
+                />
+                <p className="text-xs text-neutral-500 text-right">{studentReportReason.length}/2000</p>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setReportingStudent(null)} disabled={studentReportSubmitting}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={studentReportSubmitting || !studentReportReason.trim()}>
+                  {studentReportSubmitting ? 'Submitting...' : 'Submit report'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
 
         {/* Native 1-to-1 Messaging ONLY (Supabase Realtime) */}
         <TabsContent value="messages" className={activeConversation ? "mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-w-0"}>
