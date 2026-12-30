@@ -1,0 +1,15 @@
+# Revalidate HTML so visitors receive the latest deployment.
+/*
+  Cache-Control: no-cache
+
+# Vite content-hashed assets can be cached for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Cache small public assets while allowing regular updates.
+/favicon*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/android-chrome-*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/apple-touch-icon.png
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
