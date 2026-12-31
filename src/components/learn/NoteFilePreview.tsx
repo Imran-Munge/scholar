@@ -29,9 +29,11 @@ interface NoteFilePreviewProps {
 export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setError(null);
+    setLoading(true);
     let cancelled = false;
     let instance: PreviewInstance | undefined;
 
@@ -59,13 +61,16 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
         instance = previewModule.createDocPreview(hostRef.current, {
           documents: [{ uri: url, fileName }],
           onPhaseChange: (event) => {
+            if (event.phase === 'ready' && !cancelled) setLoading(false);
             if (event.phase === 'error' && !cancelled) {
+              setLoading(false);
               setError(event.message || 'This file could not be previewed in the browser.');
             }
           },
         });
       } catch (previewError) {
         if (!cancelled) {
+          setLoading(false);
           setError(previewError instanceof Error
             ? previewError.message
             : 'The document preview service could not be loaded.');
@@ -83,6 +88,11 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
   return (
     <div className="relative h-full w-full overflow-auto bg-white">
       <div ref={hostRef} className="h-full min-h-[420px] w-full" />
+      {loading && !error && (
+        <div className="absolute inset-0 flex items-center justify-center bg-white p-6 text-center text-sm text-neutral-500">
+          Preparing your document preview...
+        </div>
+      )}
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-white p-6 text-center text-sm text-neutral-600">
           {error}
