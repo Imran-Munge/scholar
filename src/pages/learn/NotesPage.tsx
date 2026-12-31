@@ -69,6 +69,12 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function isPdfNoteFile(note: Pick<Note, 'file_name' | 'file_path' | 'file_url'>): boolean {
+  return [note.file_name, note.file_path, note.file_url].some(
+    (value) => typeof value === 'string' && /\\.pdf(?:$|[?#])/i.test(value.trim()),
+  );
+}
+
 export function NotesPage() {
   const { user, profile, hasPermission } = useAuth();
   const {
@@ -1063,7 +1069,7 @@ export function NotesPage() {
                             </button>
                           </>
                         )}
-                        {((note.file_name || note.file_path || '').toLowerCase().endsWith('.pdf')) &&
+                        {isPdfNoteFile(note) &&
                           (note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
