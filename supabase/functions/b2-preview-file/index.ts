@@ -80,7 +80,7 @@ Deno.serve(async (request) => {
     }
 
     const filename = safeInlineFilename(content.file_name || 'preview-file');
-    const responseHeaders = {
+    const responseHeaders: Record<string, string> = {
       ...headers,
       'Content-Type': fileMimeType(filename),
       'Content-Disposition': `inline; filename="${filename}"`,
