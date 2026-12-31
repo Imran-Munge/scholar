@@ -99,6 +99,7 @@ export function NotesPage() {
   const [totalCount, setTotalCount] = useState(0);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
   const [usefulVotedIds, setUsefulVotedIds] = useState<Set<string>>(new Set());
+  const [usefulVotePendingIds, setUsefulVotePendingIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -182,7 +183,7 @@ export function NotesPage() {
         .select('target_id')
         .eq('user_id', user.id)
         .eq('target_type', 'note'),
-      supabase.from('note_useful_votes').select('note_id').eq('user_id', user.id),
+      supabase.from('note_useful_votes').select('note_id').eq('user_id', profile?.id || user.id),
     ]);
     if (bmRes.error) {
       setError(bmRes.error.message);
@@ -194,7 +195,7 @@ export function NotesPage() {
     } else {
       setUsefulVotedIds(new Set((uvRes.data ?? []).map((r) => r.note_id as string)));
     }
-  }, [user?.id]);
+  }, [profile?.id, user?.id]);
 
   const loadNotes = useCallback(async () => {
     if (!supabase || !user?.id) {
@@ -629,8 +630,10 @@ export function NotesPage() {
   };
 
   const handleToggleUseful = async (noteId: string) => {
-    if (!supabase || !user?.id) return;
+    const voterProfileId = profile?.id || user?.id;
+    if (!supabase || !voterProfileId || usefulVotePendingIds.has(noteId)) return;
     setError(null);
+    setUsefulVotePendingIds((prev) => new Set(prev).add(noteId));
     const voted = usefulVotedIds.has(noteId);
     try {
       if (voted) {
@@ -638,30 +641,40 @@ export function NotesPage() {
           .from('note_useful_votes')
           .delete()
           .eq('note_id', noteId)
-          .eq('user_id', user.id);
+          .eq('user_id', voterProfileId);
         if (delErr) throw delErr;
         setUsefulVotedIds((prev) => {
           const next = new Set(prev);
           next.delete(noteId);
           return next;
         });
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === noteId ? { ...n, useful_count: Math.max(0, n.useful_count - 1) } : n,
-          ),
-        );
       } else {
         const { error: insErr } = await supabase
           .from('note_useful_votes')
-          .insert({ note_id: noteId, user_id: user.id });
+          .insert({ note_id: noteId, user_id: voterProfileId });
         if (insErr) throw insErr;
         setUsefulVotedIds((prev) => new Set(prev).add(noteId));
-        setNotes((prev) =>
-          prev.map((n) => (n.id === noteId ? { ...n, useful_count: n.useful_count + 1 } : n)),
-        );
       }
+
+      const { data: noteRow, error: countErr } = await supabase
+        .from('notes')
+        .select('useful_count')
+        .eq('id', noteId)
+        .single();
+      if (countErr) throw countErr;
+      setNotes((prev) =>
+        prev.map((n) => n.id === noteId ? { ...n, useful_count: noteRow.useful_count } : n),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update usefulness vote');
+      await loadUserInteractions();
+      await loadNotes();
+    } finally {
+      setUsefulVotePendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(noteId);
+        return next;
+      });
     }
   };
 
@@ -1007,6 +1020,7 @@ export function NotesPage() {
                           type="button"
                           size="sm"
                           variant={isUsefulVoted ? 'default' : 'outline'}
+                          disabled={usefulVotePendingIds.has(note.id)}
                           onClick={() => handleToggleUseful(note.id)}
                           className="h-8 px-2.5 text-xs tabular-nums"
                         >
