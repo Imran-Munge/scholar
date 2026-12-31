@@ -293,24 +293,31 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error('AGE_RESTRICTED');
     }
 
-    try {
-      const { error: bootstrapError } = await withRequestTimeout(
-        supabaseClient.functions.invoke('bootstrap-super-admin'),
-        10_000,
-        'Owner administration bootstrap timed out.',
-      );
-      setOwnerBootstrapError(
-        bootstrapError
-          ? 'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.'
-          : null,
-      );
-    } catch {
-      setOwnerBootstrapError(
-        'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.',
-      );
-    }
+    // Profile data and the owner bootstrap do not depend on each other.
+    // Run them together to remove one network round-trip from sign-in startup,
+    // while still waiting for bootstrap before resolving effective permissions.
+    const [nextProfile] = await Promise.all([
+      fetchProfile(profileId),
+      (async () => {
+        try {
+          const { error: bootstrapError } = await withRequestTimeout(
+            supabaseClient.functions.invoke('bootstrap-super-admin'),
+            10_000,
+            'Owner administration bootstrap timed out.',
+          );
+          setOwnerBootstrapError(
+            bootstrapError
+              ? 'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.'
+              : null,
+          );
+        } catch {
+          setOwnerBootstrapError(
+            'Owner administration bootstrap is unavailable. Check the Supabase Edge Function configuration.',
+          );
+        }
+      })(),
+    ]);
 
-    const nextProfile = await fetchProfile(profileId);
     const { data: accessData, error: accessError } = await retryTransientSupabaseRequest(() =>
       supabaseClient.rpc('my_platform_access'),
     );
