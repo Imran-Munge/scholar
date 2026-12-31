@@ -76,6 +76,8 @@ export function NotesPage() {
   // Server-side filter state
   const [section, setSection] = useState<NoteSection>('all');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [noteTypeFilter, setNoteTypeFilter] = useState<'' | 'theory' | 'practical'>('');
   const [boardId, setBoardId] = useState('');
   const [collegeId, setCollegeId] = useState('');
   const [branchId, setBranchId] = useState('');
@@ -85,6 +87,11 @@ export function NotesPage() {
   const [unitFilter, setUnitFilter] = useState('');
   const [topicFilter, setTopicFilter] = useState('');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
 
   // Data state
   const [notes, setNotes] = useState<Note[]>([]);
@@ -214,7 +221,7 @@ export function NotesPage() {
       let query = supabase
         .from('notes')
         .select(
-          '*, colleges(*), boards(*), branches(*), semesters(*), subjects(*), profiles(id, name, username, role, is_verified)',
+          'id,title,description,college_id,board_id,subject_id,branch_id,semester_id,author_id,unit_number,topic,note_type,file_path,file_url,file_name,file_size,file_provider,file_object_key,storage_file_id,is_verified,is_topper_recommended,useful_count,downloads_count,created_at,updated_at,colleges(id,name,short_name),boards(id,code),branches(id,code),semesters(id,name,label),subjects(id,code,name,assessment_type),profiles(id,name)',
           { count: 'exact' },
         );
 
@@ -234,11 +241,12 @@ export function NotesPage() {
         query = query.in('semester_id', yearSemIds);
       }
       if (subjectId) query = query.eq('subject_id', subjectId);
+      if (noteTypeFilter) query = query.eq('note_type', noteTypeFilter);
       if (unitFilter) query = query.eq('unit_number', Number(unitFilter));
       if (topicFilter.trim()) query = query.ilike('topic', `%${topicFilter.trim()}%`);
 
-      if (search.trim()) {
-        const term = search.trim();
+      if (debouncedSearch.trim()) {
+        const term = debouncedSearch.trim();
         query = query.or(
           `title.ilike.%${term}%,description.ilike.%${term}%,topic.ilike.%${term}%`,
         );
@@ -288,9 +296,10 @@ export function NotesPage() {
     boardId,
     branchId,
     collegeId,
+    debouncedSearch,
     getSemestersForYear,
+    noteTypeFilter,
     page,
-    search,
     section,
     semesterId,
     subjectId,
@@ -316,6 +325,7 @@ export function NotesPage() {
       semester_id: profile?.semester_id || '',
       board_id: profile?.board_id || '',
       subject_id: '',
+      note_type: 'theory',
       title: '',
       description: '',
       topic: '',
@@ -417,6 +427,7 @@ export function NotesPage() {
       branch_id: note.branch_id || '',
       semester_id: note.semester_id || '',
       subject_id: note.subject_id || '',
+      note_type: note.note_type || 'theory',
       unit_number: note.unit_number ?? '',
       topic: note.topic || '',
     });
@@ -466,6 +477,7 @@ export function NotesPage() {
         branch_id: values.branch_id || subjectObj?.branch_id || null,
         semester_id: values.semester_id || subjectObj?.semester_id || null,
         subject_id: values.subject_id,
+        note_type: values.note_type,
         unit_number: values.unit_number ? Number(values.unit_number) : null,
         topic: values.topic || null,
         file_path: filePath,
@@ -649,6 +661,7 @@ export function NotesPage() {
     collegeId,
     boardId,
     branchId,
+    noteTypeFilter,
     yearFilter,
     semesterId,
     subjectId,
@@ -658,6 +671,7 @@ export function NotesPage() {
 
   const resetFilters = () => {
     setSearch('');
+    setNoteTypeFilter('');
     setBoardId('');
     setCollegeId('');
     setBranchId('');
@@ -830,6 +844,18 @@ export function NotesPage() {
         />
 
         <NativeSelect
+          value={noteTypeFilter}
+          onChange={(e) => {
+            setNoteTypeFilter(e.target.value as '' | 'theory' | 'practical');
+            setPage(1);
+          }}
+        >
+          <option value="">All Types</option>
+          <option value="theory">Theory</option>
+          <option value="practical">Practical</option>
+        </NativeSelect>
+
+        <NativeSelect
           value={unitFilter}
           onChange={(e) => {
             setUnitFilter(e.target.value);
@@ -922,6 +948,9 @@ export function NotesPage() {
                   </CardHeader>
 
                   <CardContent className="space-y-3">
+                    <span className="inline-flex w-fit rounded-full border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-700">
+                      {note.note_type === 'practical' ? 'Practical' : 'Theory'}
+                    </span>
                     {note.description && (
                       <p className="text-sm text-neutral-600 line-clamp-2">{note.description}</p>
                     )}
@@ -1163,6 +1192,16 @@ export function NotesPage() {
                 <Label>Topic (optional)</Label>
                 <Input placeholder="Banker's Algorithm" {...form.register('topic')} />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Note Type</Label>
+              <NativeSelect {...form.register('note_type')}>
+                <option value="theory">Theory</option>
+                <option value="practical">Practical</option>
+              </NativeSelect>
+              <p className="text-xs text-neutral-500">Choose how students should find and filter this note.</p>
+              <FormFieldError message={form.formState.errors.note_type?.message} />
             </div>
 
             <div className="space-y-1.5">
