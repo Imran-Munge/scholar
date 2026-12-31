@@ -167,6 +167,7 @@ export interface Note {
   author_id: string;
   unit_number: number | null;
   topic: string | null;
+  note_type: 'theory' | 'practical';
   file_path: string;
   file_url: string;
   file_name: string;
