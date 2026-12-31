@@ -1304,10 +1304,8 @@ export function NotesPage() {
         onOpenChange={(open) => {
           if (!open) {
             setPreviewNote(null);
-            setPreviewUrl((current) => {
-              if (current?.startsWith('blob:')) URL.revokeObjectURL(current);
-              return null;
-            });
+            if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+            setPreviewUrl(null);
             setPreviewError(null);
           }
         }}
