@@ -71,7 +71,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
 function isPdfNoteFile(note: Pick<Note, 'file_name' | 'file_path' | 'file_url'>): boolean {
   return [note.file_name, note.file_path, note.file_url].some(
-    (value) => typeof value === 'string' && /\\.pdf(?:$|[?#])/i.test(value.trim()),
+    (value) => typeof value === 'string' && /\.pdf(?:$|[?#])/i.test(value.trim()),
   );
 }
 
