@@ -7,6 +7,7 @@ import {
   BookOpen,
   Check,
   Download,
+  Eye,
   Flag,
   Pencil,
   Plus,
@@ -114,6 +115,9 @@ export function NotesPage() {
     id: string;
     title: string;
   } | null>(null);
+  const [previewNote, setPreviewNote] = useState<Note | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   // Cascading filter lists
   const filterColleges = useMemo(
@@ -536,6 +540,30 @@ export function NotesPage() {
       await loadNotes();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete note');
+    }
+  };
+
+  const handlePreviewNote = async (note: Note) => {
+    if (!supabase) return;
+    setError(null);
+    setPreviewNote(note);
+    setPreviewUrl(null);
+    setPreviewLoading(true);
+    try {
+      if (note.file_provider === 'backblaze') {
+        const preview = await getEducationalFileDownloadUrl('note', note.id);
+        setPreviewUrl(preview.url);
+      } else {
+        if (!note.file_url || !isSafeHttpUrl(note.file_url)) {
+          throw new Error('Preview is unavailable for this file.');
+        }
+        setPreviewUrl(note.file_url);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to preview note file');
+      setPreviewNote(null);
+    } finally {
+      setPreviewLoading(false);
     }
   };
 
@@ -1025,6 +1053,19 @@ export function NotesPage() {
                             </button>
                           </>
                         )}
+                        {((note.file_name || note.file_path || '').toLowerCase().endsWith('.pdf')) &&
+                          (note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => handlePreviewNote(note)}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Button>
+                        )}
                         {(note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
@@ -1242,6 +1283,42 @@ export function NotesPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(previewNote)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewNote(null);
+            setPreviewUrl(null);
+          }
+        }}
+      >
+        <DialogContent className="flex h-[85dvh] w-[96vw] max-w-5xl flex-col gap-3 overflow-hidden p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="truncate">{previewNote?.title || 'PDF preview'}</DialogTitle>
+            <DialogDescription>
+              Preview the PDF here, then close this window to download it if needed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
+            {previewLoading ? (
+              <div className="flex h-full items-center justify-center text-sm text-neutral-500">
+                Loading PDF preview...
+              </div>
+            ) : previewUrl ? (
+              <iframe
+                title={`PDF preview: ${previewNote?.title || 'study note'}`}
+                src={`${previewUrl}#toolbar=1&navpanes=0&view=FitH`}
+                className="h-full w-full"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-neutral-500">
+                PDF preview could not be loaded.
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
 
