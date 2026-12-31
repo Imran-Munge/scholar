@@ -1320,7 +1320,7 @@ export function NotesPage() {
           <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
             {previewLoading ? (
               <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                Loading PDF preview...
+                Loading file preview...
               </div>
             ) : previewUrl && !previewError ? (
               <NoteFilePreview
