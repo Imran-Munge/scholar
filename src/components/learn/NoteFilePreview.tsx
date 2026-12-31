@@ -40,7 +40,8 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
           const stylesheet = document.createElement('link');
           stylesheet.id = PREVIEW_CSS_ID;
           stylesheet.rel = 'stylesheet';
-          stylesheet.href = `https://esm.sh/@doc-preview/themes@${PREVIEW_VERSION}/doc-preview.css`;
+          stylesheet.href = `https://cdn.jsdelivr.net/npm/@doc-preview/themes@${PREVIEW_VERSION}/doc-preview.css`;
+          stylesheet.onerror = () => setError('The document viewer styles could not be loaded. Please check your connection and retry.');
           document.head.appendChild(stylesheet);
         }
 
