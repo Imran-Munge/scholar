@@ -40,7 +40,7 @@ function fileMimeType(filename: string): string {
 }
 
 function safeInlineFilename(filename: string): string {
-  return filename.normalize('NFKC').replace(/[\r\n"]/g, '_').slice(0, 160) || 'preview-file';
+  return filename.normalize('NFKD').replace(/[^\x20-\x7E]/g, '_').replace(/[\\/\r\n"]/g, '_').slice(0, 160) || 'preview-file';
 }
 
 Deno.serve(async (request) => {
