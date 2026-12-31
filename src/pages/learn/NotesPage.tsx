@@ -203,7 +203,7 @@ export function NotesPage() {
     if (usefulError) {
       setError(getErrorMessage(usefulError, 'Unable to load your usefulness votes.'));
     } else {
-      setUsefulVotedIds(new Set((usefulRows ?? []).map((row) => row.note_id as string)));
+      setUsefulVotedIds(new Set((usefulRows ?? []).map((row: { note_id: string }) => row.note_id)));
     }
   }, [user?.id]);
 
@@ -300,7 +300,7 @@ export function NotesPage() {
         return;
       }
 
-      setNotes((data as Note[]) ?? []);
+      setNotes((data as unknown as Note[]) ?? []);
       setTotalCount(total);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load notes');
