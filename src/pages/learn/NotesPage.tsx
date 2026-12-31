@@ -60,6 +60,15 @@ type NoteSection =
 
 const PAGE_SIZE = 12;
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message;
+  }
+  return fallback;
+}
+
 export function NotesPage() {
   const { user, profile, hasPermission } = useAuth();
   const {
@@ -119,6 +128,7 @@ export function NotesPage() {
   const [previewNote, setPreviewNote] = useState<Note | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   // Cascading filter lists
   const filterColleges = useMemo(
@@ -177,29 +187,23 @@ export function NotesPage() {
 
   const loadUserInteractions = useCallback(async () => {
     if (!supabase || !user?.id) return;
-    const [{ data: currentProfileId, error: profileIdError }, bmRes] = await Promise.all([
-      supabase.rpc('current_profile_id'),
+    const [{ data: usefulRows, error: usefulError }, bmRes] = await Promise.all([
+      supabase.rpc('get_my_note_useful_votes'),
       supabase
         .from('learning_bookmarks')
         .select('target_id')
         .eq('user_id', user.id)
         .eq('target_type', 'note'),
     ]);
-    const uvRes = profileIdError || !currentProfileId
-      ? { data: null, error: profileIdError || new Error('Your Backbench profile could not be verified.') }
-      : await supabase
-          .from('note_useful_votes')
-          .select('note_id')
-          .eq('user_id', currentProfileId);
     if (bmRes.error) {
       setError(bmRes.error.message);
     } else {
       setBookmarkedIds(new Set((bmRes.data ?? []).map((r) => r.target_id as string)));
     }
-    if (uvRes.error) {
-      setError(uvRes.error.message);
+    if (usefulError) {
+      setError(getErrorMessage(usefulError, 'Unable to load your usefulness votes.'));
     } else {
-      setUsefulVotedIds(new Set((uvRes.data ?? []).map((r) => r.note_id as string)));
+      setUsefulVotedIds(new Set((usefulRows ?? []).map((row) => row.note_id as string)));
     }
   }, [user?.id]);
 
@@ -555,20 +559,18 @@ export function NotesPage() {
     setError(null);
     setPreviewNote(note);
     setPreviewUrl(null);
+    setPreviewError(null);
     setPreviewLoading(true);
     try {
-      if (note.file_provider === 'backblaze') {
-        const preview = await getEducationalFileDownloadUrl('note', note.id);
-        setPreviewUrl(preview.url);
-      } else {
-        if (!note.file_url || !isSafeHttpUrl(note.file_url)) {
-          throw new Error('Preview is unavailable for this file.');
-        }
-        setPreviewUrl(note.file_url);
+      const url = note.file_provider === 'backblaze' || note.file_path
+        ? (await getEducationalFileDownloadUrl('note', note.id)).url
+        : note.file_url;
+      if (!url || !isSafeHttpUrl(url)) {
+        throw new Error('A safe PDF preview URL could not be created for this file.');
       }
+      setPreviewUrl(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to preview note file');
-      setPreviewNote(null);
+      setPreviewError(getErrorMessage(err, 'Unable to preview this PDF.'));
     } finally {
       setPreviewLoading(false);
     }
@@ -578,13 +580,13 @@ export function NotesPage() {
     if (!supabase) return;
     setError(null);
     try {
-      if (note.file_provider === 'backblaze') {
-        const download = await getEducationalFileDownloadUrl('note', note.id);
-        await verifyAndOpenDownload(download.url, download.file_name || note.file_name || undefined);
-      } else {
-        if (!note.file_url) throw new Error('Legacy file URL is unavailable.');
-        await verifyAndOpenDownload(note.file_url, note.file_name || undefined);
+      const url = note.file_provider === 'backblaze' || note.file_path
+        ? (await getEducationalFileDownloadUrl('note', note.id)).url
+        : note.file_url;
+      if (!url || !isSafeHttpUrl(url)) {
+        throw new Error('The file download link is unavailable or invalid.');
       }
+      await verifyAndOpenDownload(url, note.file_name || undefined);
       const { error: rpcErr } = await supabase.rpc('increment_note_downloads', {
         p_note_id: note.id,
       });
@@ -596,7 +598,7 @@ export function NotesPage() {
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to download note file');
+      setError(getErrorMessage(err, 'Unable to download note file'));
     }
   };
 
@@ -660,9 +662,9 @@ export function NotesPage() {
           : note),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update usefulness vote');
-      await loadUserInteractions();
-      await loadNotes();
+      const message = getErrorMessage(err, 'Unable to update usefulness vote.');
+      await Promise.all([loadUserInteractions(), loadNotes()]);
+      setError(message);
     } finally {
       setUsefulVotePendingIds((prev) => {
         const next = new Set(prev);
@@ -1062,7 +1064,7 @@ export function NotesPage() {
                           </>
                         )}
                         {((note.file_name || note.file_path || '').toLowerCase().endsWith('.pdf')) &&
-                          (note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
+                          (note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
                             size="sm"
@@ -1074,7 +1076,7 @@ export function NotesPage() {
                             View
                           </Button>
                         )}
-                        {(note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
+                        {(note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
                             size="sm"
@@ -1300,6 +1302,7 @@ export function NotesPage() {
           if (!open) {
             setPreviewNote(null);
             setPreviewUrl(null);
+            setPreviewError(null);
           }
         }}
       >
@@ -1315,18 +1318,41 @@ export function NotesPage() {
               <div className="flex h-full items-center justify-center text-sm text-neutral-500">
                 Loading PDF preview...
               </div>
-            ) : previewUrl ? (
+            ) : previewUrl && !previewError ? (
               <iframe
                 title={`PDF preview: ${previewNote?.title || 'study note'}`}
                 src={`${previewUrl}#toolbar=1&navpanes=0&view=FitH`}
                 className="h-full w-full"
+                onError={() => setPreviewError('Your browser could not display the embedded PDF. Open it in a new tab instead.')}
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                PDF preview could not be loaded.
+              <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-600">
+                <p>{previewError || 'PDF preview could not be loaded.'}</p>
+                {previewUrl && (
+                  <a
+                    href={previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-neutral-950 underline underline-offset-4"
+                  >
+                    Open PDF in a new tab
+                  </a>
+                )}
               </div>
             )}
           </div>
+          {previewUrl && !previewError && (
+            <div className="flex justify-end">
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-950"
+              >
+                Having trouble? Open PDF in a new tab
+              </a>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
