@@ -404,6 +404,7 @@ export function NotesPage() {
       semester_id: initialSemId,
       board_id: profile?.board_id || '',
       subject_id: '',
+      note_type: 'theory',
       title: '',
       description: '',
       topic: '',
