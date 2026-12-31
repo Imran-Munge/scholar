@@ -1318,18 +1318,41 @@ export function NotesPage() {
               <div className="flex h-full items-center justify-center text-sm text-neutral-500">
                 Loading PDF preview...
               </div>
-            ) : previewUrl ? (
+            ) : previewUrl && !previewError ? (
               <iframe
                 title={`PDF preview: ${previewNote?.title || 'study note'}`}
                 src={`${previewUrl}#toolbar=1&navpanes=0&view=FitH`}
                 className="h-full w-full"
+                onError={() => setPreviewError('Your browser could not display the embedded PDF. Open it in a new tab instead.')}
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                PDF preview could not be loaded.
+              <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-600">
+                <p>{previewError || 'PDF preview could not be loaded.'}</p>
+                {previewUrl && (
+                  <a
+                    href={previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-neutral-950 underline underline-offset-4"
+                  >
+                    Open PDF in a new tab
+                  </a>
+                )}
               </div>
             )}
           </div>
+          {previewUrl && !previewError && (
+            <div className="flex justify-end">
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-950"
+              >
+                Having trouble? Open PDF in a new tab
+              </a>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
