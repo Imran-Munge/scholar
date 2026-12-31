@@ -128,6 +128,7 @@ export function NotesPage() {
   const [previewNote, setPreviewNote] = useState<Note | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   // Cascading filter lists
   const filterColleges = useMemo(
@@ -558,20 +559,18 @@ export function NotesPage() {
     setError(null);
     setPreviewNote(note);
     setPreviewUrl(null);
+    setPreviewError(null);
     setPreviewLoading(true);
     try {
-      if (note.file_provider === 'backblaze') {
-        const preview = await getEducationalFileDownloadUrl('note', note.id);
-        setPreviewUrl(preview.url);
-      } else {
-        if (!note.file_url || !isSafeHttpUrl(note.file_url)) {
-          throw new Error('Preview is unavailable for this file.');
-        }
-        setPreviewUrl(note.file_url);
+      const url = note.file_provider === 'backblaze' || note.file_path
+        ? (await getEducationalFileDownloadUrl('note', note.id)).url
+        : note.file_url;
+      if (!url || !isSafeHttpUrl(url)) {
+        throw new Error('A safe PDF preview URL could not be created for this file.');
       }
+      setPreviewUrl(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to preview note file');
-      setPreviewNote(null);
+      setPreviewError(getErrorMessage(err, 'Unable to preview this PDF.'));
     } finally {
       setPreviewLoading(false);
     }
@@ -581,13 +580,13 @@ export function NotesPage() {
     if (!supabase) return;
     setError(null);
     try {
-      if (note.file_provider === 'backblaze') {
-        const download = await getEducationalFileDownloadUrl('note', note.id);
-        await verifyAndOpenDownload(download.url, download.file_name || note.file_name || undefined);
-      } else {
-        if (!note.file_url) throw new Error('Legacy file URL is unavailable.');
-        await verifyAndOpenDownload(note.file_url, note.file_name || undefined);
+      const url = note.file_provider === 'backblaze' || note.file_path
+        ? (await getEducationalFileDownloadUrl('note', note.id)).url
+        : note.file_url;
+      if (!url || !isSafeHttpUrl(url)) {
+        throw new Error('The file download link is unavailable or invalid.');
       }
+      await verifyAndOpenDownload(url, note.file_name || undefined);
       const { error: rpcErr } = await supabase.rpc('increment_note_downloads', {
         p_note_id: note.id,
       });
@@ -599,7 +598,7 @@ export function NotesPage() {
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to download note file');
+      setError(getErrorMessage(err, 'Unable to download note file'));
     }
   };
 
@@ -663,9 +662,9 @@ export function NotesPage() {
           : note),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update usefulness vote');
-      await loadUserInteractions();
-      await loadNotes();
+      const message = getErrorMessage(err, 'Unable to update usefulness vote.');
+      await Promise.all([loadUserInteractions(), loadNotes()]);
+      setError(message);
     } finally {
       setUsefulVotePendingIds((prev) => {
         const next = new Set(prev);
@@ -1065,7 +1064,7 @@ export function NotesPage() {
                           </>
                         )}
                         {((note.file_name || note.file_path || '').toLowerCase().endsWith('.pdf')) &&
-                          (note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
+                          (note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
                             size="sm"
@@ -1077,7 +1076,7 @@ export function NotesPage() {
                             View
                           </Button>
                         )}
-                        {(note.file_provider === 'backblaze' || isSafeHttpUrl(note.file_url)) && (
+                        {(note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
                             size="sm"
@@ -1303,6 +1302,7 @@ export function NotesPage() {
           if (!open) {
             setPreviewNote(null);
             setPreviewUrl(null);
+            setPreviewError(null);
           }
         }}
       >
