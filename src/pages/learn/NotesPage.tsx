@@ -60,6 +60,15 @@ type NoteSection =
 
 const PAGE_SIZE = 12;
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message;
+  }
+  return fallback;
+}
+
 export function NotesPage() {
   const { user, profile, hasPermission } = useAuth();
   const {
@@ -177,29 +186,23 @@ export function NotesPage() {
 
   const loadUserInteractions = useCallback(async () => {
     if (!supabase || !user?.id) return;
-    const [{ data: currentProfileId, error: profileIdError }, bmRes] = await Promise.all([
-      supabase.rpc('current_profile_id'),
+    const [{ data: usefulRows, error: usefulError }, bmRes] = await Promise.all([
+      supabase.rpc('get_my_note_useful_votes'),
       supabase
         .from('learning_bookmarks')
         .select('target_id')
         .eq('user_id', user.id)
         .eq('target_type', 'note'),
     ]);
-    const uvRes = profileIdError || !currentProfileId
-      ? { data: null, error: profileIdError || new Error('Your Backbench profile could not be verified.') }
-      : await supabase
-          .from('note_useful_votes')
-          .select('note_id')
-          .eq('user_id', currentProfileId);
     if (bmRes.error) {
       setError(bmRes.error.message);
     } else {
       setBookmarkedIds(new Set((bmRes.data ?? []).map((r) => r.target_id as string)));
     }
-    if (uvRes.error) {
-      setError(uvRes.error.message);
+    if (usefulError) {
+      setError(getErrorMessage(usefulError, 'Unable to load your usefulness votes.'));
     } else {
-      setUsefulVotedIds(new Set((uvRes.data ?? []).map((r) => r.note_id as string)));
+      setUsefulVotedIds(new Set((usefulRows ?? []).map((row) => row.note_id as string)));
     }
   }, [user?.id]);
 
