@@ -177,14 +177,20 @@ export function NotesPage() {
 
   const loadUserInteractions = useCallback(async () => {
     if (!supabase || !user?.id) return;
-    const [bmRes, uvRes] = await Promise.all([
+    const [{ data: currentProfileId, error: profileIdError }, bmRes] = await Promise.all([
+      supabase.rpc('current_profile_id'),
       supabase
         .from('learning_bookmarks')
         .select('target_id')
         .eq('user_id', user.id)
         .eq('target_type', 'note'),
-      supabase.from('note_useful_votes').select('note_id').eq('user_id', profile?.id || user.id),
     ]);
+    const uvRes = profileIdError || !currentProfileId
+      ? { data: null, error: profileIdError || new Error('Your Backbench profile could not be verified.') }
+      : await supabase
+          .from('note_useful_votes')
+          .select('note_id')
+          .eq('user_id', currentProfileId);
     if (bmRes.error) {
       setError(bmRes.error.message);
     } else {
@@ -195,7 +201,7 @@ export function NotesPage() {
     } else {
       setUsefulVotedIds(new Set((uvRes.data ?? []).map((r) => r.note_id as string)));
     }
-  }, [profile?.id, user?.id]);
+  }, [user?.id]);
 
   const loadNotes = useCallback(async () => {
     if (!supabase || !user?.id) {
@@ -630,12 +636,14 @@ export function NotesPage() {
   };
 
   const handleToggleUseful = async (noteId: string) => {
-    const voterProfileId = profile?.id || user?.id;
-    if (!supabase || !voterProfileId || usefulVotePendingIds.has(noteId)) return;
+    if (!supabase || !user?.id || usefulVotePendingIds.has(noteId)) return;
     setError(null);
     setUsefulVotePendingIds((prev) => new Set(prev).add(noteId));
     const voted = usefulVotedIds.has(noteId);
     try {
+      const { data: voterProfileId, error: profileIdError } = await supabase.rpc('current_profile_id');
+      if (profileIdError) throw profileIdError;
+      if (!voterProfileId) throw new Error('Your Backbench profile is not eligible to vote. Please check your account verification.');
       if (voted) {
         const { error: delErr } = await supabase
           .from('note_useful_votes')
