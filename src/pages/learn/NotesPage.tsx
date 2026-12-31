@@ -18,12 +18,13 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { verifyAndOpenDownload } from '@/src/lib/learningUtils';
 import { supabase } from '@/src/lib/supabase';
-import { deleteEducationalFile, getEducationalFileDownloadUrl, uploadEducationalFile } from '@/src/lib/storage';
+import { deleteEducationalFile, getEducationalFileDownloadUrl, getEducationalFilePreview, uploadEducationalFile } from '@/src/lib/storage';
 import { formatFileSize, formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
 import { noteSchema, validateLearningFile } from '@/src/lib/validators';
 import type { Note } from '@/src/types/database';
 import { AdSlot } from '@/src/components/ads/AdSlot';
 import { LearnSubnav } from '@/src/components/learn/LearnSubnav';
+import { NoteFilePreview } from '@/src/components/learn/NoteFilePreview';
 import { PaginationBar } from '@/src/components/learn/PaginationBar';
 import { ReportDialog } from '@/src/components/learn/ReportDialog';
 import { ResponsiveFilterBar } from '@/src/components/learn/ResponsiveFilterBar';
@@ -69,9 +70,9 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function isPdfNoteFile(note: Pick<Note, 'file_name' | 'file_path' | 'file_url'>): boolean {
+function isPreviewableNoteFile(note: Pick<Note, 'file_name' | 'file_path' | 'file_url'>): boolean {
   return [note.file_name, note.file_path, note.file_url].some(
-    (value) => typeof value === 'string' && /\.pdf(?:$|[?#])/i.test(value.trim()),
+    (value) => typeof value === 'string' && /\.(?:pdf|doc|docx|ppt|pptx|png|jpe?g|webp)(?:$|[?#])/i.test(value.trim()),
   );
 }
 
@@ -568,15 +569,11 @@ export function NotesPage() {
     setPreviewError(null);
     setPreviewLoading(true);
     try {
-      const url = note.file_provider === 'backblaze' || note.file_path
-        ? (await getEducationalFileDownloadUrl('note', note.id)).url
-        : note.file_url;
-      if (!url || !isSafeHttpUrl(url)) {
-        throw new Error('A safe PDF preview URL could not be created for this file.');
-      }
-      setPreviewUrl(url);
+      const file = await getEducationalFilePreview('note', note.id);
+      const objectUrl = URL.createObjectURL(file);
+      setPreviewUrl(objectUrl);
     } catch (err) {
-      setPreviewError(getErrorMessage(err, 'Unable to preview this PDF.'));
+      setPreviewError(getErrorMessage(err, 'Unable to preview this file.'));
     } finally {
       setPreviewLoading(false);
     }
@@ -1069,7 +1066,7 @@ export function NotesPage() {
                             </button>
                           </>
                         )}
-                        {isPdfNoteFile(note) &&
+                        {isPreviewableNoteFile(note) &&
                           (note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
@@ -1307,6 +1304,7 @@ export function NotesPage() {
         onOpenChange={(open) => {
           if (!open) {
             setPreviewNote(null);
+            if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
             setPreviewUrl(null);
             setPreviewError(null);
           }
@@ -1314,48 +1312,35 @@ export function NotesPage() {
       >
         <DialogContent className="flex h-[85dvh] w-[96vw] max-w-5xl flex-col gap-3 overflow-hidden p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="truncate">{previewNote?.title || 'PDF preview'}</DialogTitle>
+            <DialogTitle className="truncate">{previewNote?.title || 'File preview'}</DialogTitle>
             <DialogDescription>
-              Preview the PDF here, then close this window to download it if needed.
+              Preview this file here, then close this window to download it if needed.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
             {previewLoading ? (
               <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                Loading PDF preview...
+                Loading file preview...
               </div>
             ) : previewUrl && !previewError ? (
-              <iframe
-                title={`PDF preview: ${previewNote?.title || 'study note'}`}
-                src={`${previewUrl}#toolbar=1&navpanes=0&view=FitH`}
-                className="h-full w-full"
-                onError={() => setPreviewError('Your browser could not display the embedded PDF. Open it in a new tab instead.')}
+              <NoteFilePreview
+                url={previewUrl}
+                fileName={previewNote?.file_name || previewNote?.file_path?.split('/').pop() || 'study-note'}
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-600">
-                <p>{previewError || 'PDF preview could not be loaded.'}</p>
-                {previewUrl && (
-                  <a
-                    href={previewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium text-neutral-950 underline underline-offset-4"
-                  >
-                    Open PDF in a new tab
-                  </a>
-                )}
+                <p>{previewError || 'File preview could not be loaded.'}</p>
               </div>
             )}
           </div>
-          {previewUrl && !previewError && (
+          {previewUrl && (
             <div className="flex justify-end">
               <a
                 href={previewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                download={previewNote?.file_name || 'study-note'}
                 className="text-sm font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-950"
               >
-                Having trouble? Open PDF in a new tab
+                Download this file
               </a>
             </div>
           )}

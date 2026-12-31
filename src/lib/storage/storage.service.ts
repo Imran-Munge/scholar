@@ -88,6 +88,21 @@ export async function getEducationalFileDownloadUrl(
   return data as { url: string; file_name?: string };
 }
 
+export async function getEducationalFilePreview(
+  contentType: ContentType,
+  contentId: string,
+): Promise<Blob> {
+  if (!supabase) throw new StorageConfigurationError('Supabase is not configured.');
+  const { data, error } = await supabase.functions.invoke('b2-preview-file', {
+    body: { content_type: contentType, content_id: contentId },
+  });
+  if (error) throw await invokeError(error, 'Unable to load the file preview.');
+  if (!(data instanceof Blob)) {
+    throw new Error('The preview service returned an invalid file response.');
+  }
+  return data;
+}
+
 export async function deleteEducationalFile(
   contentType: ContentType,
   contentId: string,
