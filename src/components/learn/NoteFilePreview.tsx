@@ -31,6 +31,7 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setError(null);
     let cancelled = false;
     let instance: PreviewInstance | undefined;
 
@@ -46,14 +47,15 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
         }
 
         const jsModuleUrl = `https://esm.sh/@doc-preview/js@${PREVIEW_VERSION}`;
-        const officeModuleUrl = `https://esm.sh/@doc-preview/office@${PREVIEW_VERSION}`;
-        const [previewModule, officeModule] = await Promise.all([
-          import(/* @vite-ignore */ jsModuleUrl) as Promise<PreviewModule>,
-          import(/* @vite-ignore */ officeModuleUrl) as Promise<OfficeModule>,
-        ]);
+        const previewModule = await import(/* @vite-ignore */ jsModuleUrl) as PreviewModule;
+        const extension = fileName.split('.').pop()?.toLowerCase() || '';
+        if (['doc', 'ppt', 'pptx'].includes(extension)) {
+          const officeModuleUrl = `https://esm.sh/@doc-preview/office@${PREVIEW_VERSION}`;
+          const officeModule = await import(/* @vite-ignore */ officeModuleUrl) as OfficeModule;
+          officeModule.registerOfficePreviewRenderers();
+        }
 
         if (cancelled || !hostRef.current) return;
-        officeModule.registerOfficePreviewRenderers();
         instance = previewModule.createDocPreview(hostRef.current, {
           documents: [{ uri: url, fileName }],
           onPhaseChange: (event) => {
