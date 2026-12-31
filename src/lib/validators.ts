@@ -145,6 +145,7 @@ export const noteSchema = z.object({
   branch_id: z.string().optional().or(z.literal('')),
   semester_id: z.string().optional().or(z.literal('')),
   subject_id: z.string().min(1, 'Select a subject'),
+  note_type: z.enum(['theory', 'practical']),
   unit_number: z.coerce.number().int().min(1).max(10).optional().or(z.literal('')),
   topic: z.string().trim().max(120).optional().or(z.literal('')),
 });
