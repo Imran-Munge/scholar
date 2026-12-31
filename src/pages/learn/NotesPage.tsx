@@ -639,39 +639,25 @@ export function NotesPage() {
     if (!supabase || !user?.id || usefulVotePendingIds.has(noteId)) return;
     setError(null);
     setUsefulVotePendingIds((prev) => new Set(prev).add(noteId));
-    const voted = usefulVotedIds.has(noteId);
     try {
-      const { data: voterProfileId, error: profileIdError } = await supabase.rpc('current_profile_id');
-      if (profileIdError) throw profileIdError;
-      if (!voterProfileId) throw new Error('Your Backbench profile is not eligible to vote. Please check your account verification.');
-      if (voted) {
-        const { error: delErr } = await supabase
-          .from('note_useful_votes')
-          .delete()
-          .eq('note_id', noteId)
-          .eq('user_id', voterProfileId);
-        if (delErr) throw delErr;
-        setUsefulVotedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(noteId);
-          return next;
-        });
-      } else {
-        const { error: insErr } = await supabase
-          .from('note_useful_votes')
-          .insert({ note_id: noteId, user_id: voterProfileId });
-        if (insErr) throw insErr;
-        setUsefulVotedIds((prev) => new Set(prev).add(noteId));
+      const { data, error: voteError } = await supabase.rpc('toggle_note_useful_vote', {
+        p_note_id: noteId,
+      });
+      if (voteError) throw voteError;
+      const result = Array.isArray(data) ? data[0] : data;
+      if (!result || typeof result.voted !== 'boolean') {
+        throw new Error('The server returned an invalid vote response. Please refresh and try again.');
       }
-
-      const { data: noteRow, error: countErr } = await supabase
-        .from('notes')
-        .select('useful_count')
-        .eq('id', noteId)
-        .single();
-      if (countErr) throw countErr;
+      setUsefulVotedIds((prev) => {
+        const next = new Set(prev);
+        if (result.voted) next.add(noteId);
+        else next.delete(noteId);
+        return next;
+      });
       setNotes((prev) =>
-        prev.map((n) => n.id === noteId ? { ...n, useful_count: noteRow.useful_count } : n),
+        prev.map((note) => note.id === noteId
+          ? { ...note, useful_count: Number(result.useful_count) || 0 }
+          : note),
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update usefulness vote');
