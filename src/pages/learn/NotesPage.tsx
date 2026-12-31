@@ -1314,9 +1314,9 @@ export function NotesPage() {
       >
         <DialogContent className="flex h-[85dvh] w-[96vw] max-w-5xl flex-col gap-3 overflow-hidden p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="truncate">{previewNote?.title || 'PDF preview'}</DialogTitle>
+            <DialogTitle className="truncate">{previewNote?.title || 'File preview'}</DialogTitle>
             <DialogDescription>
-              Preview the PDF here, then close this window to download it if needed.
+              Preview this file here, then close this window to download it if needed.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
@@ -1327,7 +1327,7 @@ export function NotesPage() {
             ) : previewUrl && !previewError ? (
               <NoteFilePreview
                 url={previewUrl}
-                fileName={previewNote?.file_name || 'study-note'}
+                fileName={previewNote?.file_name || previewNote?.file_path?.split('/').pop() || 'study-note'}
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-600">
