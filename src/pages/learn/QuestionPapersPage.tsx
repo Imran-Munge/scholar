@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -525,6 +526,24 @@ export function QuestionPapersPage() {
       />
 
       <LearnSubnav />
+
+      <nav aria-label="Question paper categories" className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium text-neutral-500">Explore:</span>
+        {[
+          ['Previous Year', '/learn/previous-year-papers'],
+          ['Unit Papers', '/learn/unit-papers'],
+          ['Repeated Questions', '/learn/repeated-questions'],
+          ['Important Questions', '/learn/important-questions'],
+        ].map(([label, to]) => (
+          <Link
+            key={to}
+            to={to}
+            className="rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-neutral-700 transition-colors hover:border-neutral-400 hover:text-neutral-950"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
 
       {error && <NoticeBanner tone="error" message={error} />}
       {success && <NoticeBanner tone="success" message={success} />}
