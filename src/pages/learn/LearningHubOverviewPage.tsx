@@ -5,9 +5,6 @@ import {
   BookOpen,
   FileText,
   HelpCircle,
-  History,
-  Layers,
-  Repeat,
   Video,
 } from 'lucide-react';
 import { supabase } from '@/src/lib/supabase';
@@ -19,10 +16,6 @@ interface HubCounts {
   notes: number | null;
   sessions: number | null;
   questionPapers: number | null;
-  previousYearPapers: number | null;
-  unitPapers: number | null;
-  repeatedQuestions: number | null;
-  importantQuestions: number | null;
 }
 
 export function LearningHubOverviewPage() {
@@ -30,10 +23,6 @@ export function LearningHubOverviewPage() {
     notes: null,
     sessions: null,
     questionPapers: null,
-    previousYearPapers: null,
-    unitPapers: null,
-    repeatedQuestions: null,
-    importantQuestions: null,
   });
   const [error, setError] = useState<string | null>(null);
 
@@ -41,33 +30,19 @@ export function LearningHubOverviewPage() {
     if (!supabase) return;
     setError(null);
     try {
-      const [nRes, sRes, qpRes, pyRes, upRes, rqRes, iqRes] = await Promise.all([
+      const [nRes, sRes, qpRes] = await Promise.all([
         supabase.from('notes').select('*', { count: 'exact', head: true }),
         supabase
           .from('sessions')
           .select('*', { count: 'exact', head: true })
           .eq('is_published', true),
         supabase.from('question_papers').select('*', { count: 'exact', head: true }),
-        supabase
-          .from('question_papers')
-          .select('*', { count: 'exact', head: true })
-          .eq('exam_type', 'previous_year'),
-        supabase.from('unit_papers').select('*', { count: 'exact', head: true }),
-        supabase.from('repeated_questions').select('*', { count: 'exact', head: true }),
-        supabase
-          .from('important_questions')
-          .select('*', { count: 'exact', head: true })
-          .eq('is_approved', true),
       ]);
 
       setCounts({
         notes: nRes.count ?? 0,
         sessions: sRes.count ?? 0,
         questionPapers: qpRes.count ?? 0,
-        previousYearPapers: pyRes.count ?? 0,
-        unitPapers: upRes.count ?? 0,
-        repeatedQuestions: rqRes.count ?? 0,
-        importantQuestions: iqRes.count ?? 0,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load Learning Hub summary');
@@ -100,55 +75,20 @@ export function LearningHubOverviewPage() {
     {
       title: 'Question Papers',
       description:
-        'Central archive for previous year, unit, and model question papers with bookmarks and direct PDF downloads.',
+        'Browse previous-year, unit, model, and semester papers, plus curated exam question banks.',
       to: '/learn/question-papers',
       icon: FileText,
       count: counts.questionPapers,
       unitLabel: 'papers',
     },
-    {
-      title: 'Previous Year Papers',
-      description:
-        'Organized by exam year, session, board, branch, semester, and subject for targeted exam practice.',
-      to: '/learn/previous-year-papers',
-      icon: History,
-      count: counts.previousYearPapers,
-      unitLabel: 'past papers',
-    },
-    {
-      title: 'Unit Papers',
-      description:
-        'Unit-wise test papers and module practice sets indexed by subject, unit, branch, and semester.',
-      to: '/learn/unit-papers',
-      icon: Layers,
-      count: counts.unitPapers,
-      unitLabel: 'unit papers',
-    },
-    {
-      title: 'Repeated Questions',
-      description:
-        'Admin-curated exam questions ranked by appearance frequency, years asked, and repetition priority.',
-      to: '/learn/repeated-questions',
-      icon: Repeat,
-      count: counts.repeatedQuestions,
-      unitLabel: 'curated questions',
-    },
-    {
-      title: 'Important Questions',
-      description:
-        'High-weightage exam questions vetted by admins, verified toppers, and verified mentors.',
-      to: '/learn/important-questions',
-      icon: HelpCircle,
-      count: counts.importantQuestions,
-      unitLabel: 'approved questions',
-    },
+
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Learning Hub"
-        description="Structured academic materials, live sessions, question paper archives, and vetted exam banks."
+        description="Study notes, live sessions, and one organized question-paper library."
       />
 
       <LearnSubnav />
