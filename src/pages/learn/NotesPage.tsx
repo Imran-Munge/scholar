@@ -577,7 +577,14 @@ export function NotesPage() {
       if (!url || !isSafeHttpUrl(url)) {
         throw new Error('The file preview link is unavailable or invalid.');
       }
-      previewTab.location.replace(url);
+      const extension = (note.file_name || '').split('.').pop()?.toLowerCase();
+      const officeOrPdf = ['pdf', 'doc', 'docx', 'ppt', 'pptx'].includes(extension || '');
+      // Google Docs Viewer renders document formats in-browser. The source URL
+      // is a short-lived, read-authorized URL; Google will fetch the document.
+      const viewerUrl = officeOrPdf
+        ? `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url)}`
+        : url;
+      previewTab.location.replace(viewerUrl);
     } catch (err) {
       previewTab.close();
       setError(getErrorMessage(err, 'Unable to open this file.'));
