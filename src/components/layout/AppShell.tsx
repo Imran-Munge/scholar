@@ -199,16 +199,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {profile?.colleges?.short_name || profile?.colleges?.name || 'Academic Network'}
               {profile?.semesters?.label ? ` · ${profile.semesters.label}` : ''}
             </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/profile')}
-              aria-label="Open profile"
-              className="app-shell-header-profile min-h-11 px-3"
-            >
-              <User className="h-4 w-4" />
-              <span>Profile</span>
-            </Button>
           </div>
         </header>}
 
