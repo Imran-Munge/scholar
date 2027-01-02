@@ -345,9 +345,6 @@ export function HomePage() {
                           <span className="tabular-nums">{sess.duration_minutes} min</span>
                         </p>
                       </div>
-                      <Button variant="secondary" size="sm" asChild>
-                        <Link to="/guidance">Open</Link>
-                      </Button>
                     </div>
                   ))}
                 </div>
