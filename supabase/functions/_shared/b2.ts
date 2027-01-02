@@ -129,7 +129,7 @@ export async function createPutUrl(
   );
 }
 
-export async function createGetUrl(key: string, expiresIn = 300): Promise<string> {
+export async function createGetUrl(key: string, expiresIn = 300, contentType?: string): Promise<string> {
   const { client, config } = createS3Client();
   return getSignedUrl(
     client,
@@ -137,6 +137,7 @@ export async function createGetUrl(key: string, expiresIn = 300): Promise<string
       Bucket: config.bucketName,
       Key: key,
       ResponseContentDisposition: 'inline',
+      ...(contentType ? { ResponseContentType: contentType } : {}),
     }),
     { expiresIn },
   );

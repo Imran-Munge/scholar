@@ -9,6 +9,22 @@ import {
 
 type ContentType = 'note' | 'question_paper' | 'unit_paper' | 'resource';
 
+function previewMimeType(filename: string | null): string | undefined {
+  const extension = filename?.split('.').pop()?.toLowerCase();
+  const types: Record<string, string> = {
+    pdf: 'application/pdf',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  };
+  return extension ? types[extension] : undefined;
+}
+
 const tables: Record<ContentType, {
   table: string;
   ownerColumn: string;
@@ -70,7 +86,7 @@ Deno.serve(async (request) => {
       if (!objectKey || storageFile?.upload_status !== 'VERIFIED') {
         return jsonResponse({ error: 'Verified file metadata was not found.' }, 404, headers);
       }
-      const url = await createGetUrl(objectKey, 300);
+      const url = await createGetUrl(objectKey, 300, previewMimeType(content.file_name));
       return jsonResponse({
         url,
         file_name: content.file_name || 'download',
