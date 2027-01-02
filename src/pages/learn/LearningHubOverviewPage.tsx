@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   FileText,
-  HelpCircle,
   Video,
 } from 'lucide-react';
 import { supabase } from '@/src/lib/supabase';
@@ -81,7 +80,6 @@ export function LearningHubOverviewPage() {
       count: counts.questionPapers,
       unitLabel: 'papers',
     },
-
   ];
 
   return (
