@@ -24,7 +24,6 @@ import { noteSchema, validateLearningFile } from '@/src/lib/validators';
 import type { Note } from '@/src/types/database';
 import { AdSlot } from '@/src/components/ads/AdSlot';
 import { LearnSubnav } from '@/src/components/learn/LearnSubnav';
-import { NoteFilePreview } from '@/src/components/learn/NoteFilePreview';
 import { PaginationBar } from '@/src/components/learn/PaginationBar';
 import { ReportDialog } from '@/src/components/learn/ReportDialog';
 import { ResponsiveFilterBar } from '@/src/components/learn/ResponsiveFilterBar';
@@ -132,10 +131,6 @@ export function NotesPage() {
     id: string;
     title: string;
   } | null>(null);
-  const [previewNote, setPreviewNote] = useState<Note | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
 
   // Cascading filter lists
   const filterColleges = useMemo(
@@ -564,23 +559,28 @@ export function NotesPage() {
   const handlePreviewNote = async (note: Note) => {
     if (!supabase) return;
     setError(null);
-    setPreviewNote(note);
-    setPreviewUrl(null);
-    setPreviewError(null);
-    setPreviewLoading(true);
+
+    // Open synchronously during the click so browsers do not block the tab
+    // while the authenticated URL is being issued.
+    const previewTab = window.open('about:blank', '_blank');
+    if (!previewTab) {
+      setError('Your browser blocked the preview tab. Allow pop-ups for Backbench and try again.');
+      return;
+    }
+    previewTab.opener = null;
+    previewTab.document.title = 'Opening file preview…';
+
     try {
-      // Use a short-lived, permission-checked storage URL directly.
-      // PDFs can use native HTTP range requests instead of buffering the whole file
-      // through an Edge Function and a browser Blob first.
-      const { url } = await getEducationalFileDownloadUrl('note', note.id);
+      const url = note.file_provider === 'backblaze' || note.file_path
+        ? (await getEducationalFileDownloadUrl('note', note.id)).url
+        : note.file_url;
       if (!url || !isSafeHttpUrl(url)) {
         throw new Error('The file preview link is unavailable or invalid.');
       }
-      setPreviewUrl(url);
+      previewTab.location.replace(url);
     } catch (err) {
-      setPreviewError(getErrorMessage(err, 'Unable to preview this file.'));
-    } finally {
-      setPreviewLoading(false);
+      previewTab.close();
+      setError(getErrorMessage(err, 'Unable to open this file.'));
     }
   };
 
@@ -1304,53 +1304,7 @@ export function NotesPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={Boolean(previewNote)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setPreviewNote(null);
-            if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
-            setPreviewUrl(null);
-            setPreviewError(null);
-          }
-        }}
-      >
-        <DialogContent className="flex h-[85dvh] w-[96vw] max-w-5xl flex-col gap-3 overflow-hidden p-4 sm:p-6">
-          <DialogHeader>
-            <DialogTitle className="truncate">{previewNote?.title || 'File preview'}</DialogTitle>
-            <DialogDescription>
-              Preview this file here, then close this window to download it if needed.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
-            {previewLoading ? (
-              <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                Loading file preview...
-              </div>
-            ) : previewUrl && !previewError ? (
-              <NoteFilePreview
-                url={previewUrl}
-                fileName={previewNote?.file_name || previewNote?.file_path?.split('/').pop() || 'study-note'}
-              />
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-neutral-600">
-                <p>{previewError || 'File preview could not be loaded.'}</p>
-              </div>
-            )}
-          </div>
-          {previewUrl && (
-            <div className="flex justify-end">
-              <a
-                href={previewUrl}
-                download={previewNote?.file_name || 'study-note'}
-                className="text-sm font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-950"
-              >
-                Download this file
-              </a>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+
 
       <ReportDialog
         target={reportTarget}
