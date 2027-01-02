@@ -21,6 +21,35 @@ type OfficeModule = {
 const PREVIEW_VERSION = '1.2.1';
 const PREVIEW_CSS_ID = 'backbench-document-preview-theme';
 
+let previewModulePromise: Promise<PreviewModule> | undefined;
+let officeModulePromise: Promise<OfficeModule> | undefined;
+
+function getExtension(fileName: string): string {
+  return fileName.split('.').pop()?.toLowerCase() ?? '';
+}
+
+function loadPreviewModule(): Promise<PreviewModule> {
+  return (previewModulePromise ??= import(
+    /* @vite-ignore */ `https://esm.sh/@doc-preview/js@${PREVIEW_VERSION}`
+  ) as Promise<PreviewModule>);
+}
+
+function loadOfficeModule(): Promise<OfficeModule> {
+  return (officeModulePromise ??= import(
+    /* @vite-ignore */ `https://esm.sh/@doc-preview/office@${PREVIEW_VERSION}`
+  ) as Promise<OfficeModule>);
+}
+
+function ensurePreviewStyles(): void {
+  if (document.getElementById(PREVIEW_CSS_ID)) return;
+
+  const stylesheet = document.createElement('link');
+  stylesheet.id = PREVIEW_CSS_ID;
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = `https://cdn.jsdelivr.net/npm/@doc-preview/themes@${PREVIEW_VERSION}/doc-preview.css`;
+  document.head.appendChild(stylesheet);
+}
+
 interface NoteFilePreviewProps {
   url: string;
   fileName: string;
@@ -30,39 +59,39 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const extension = getExtension(fileName);
+  const isImage = ['png', 'jpg', 'jpeg', 'webp'].includes(extension);
+  const isPdf = extension === 'pdf';
+  const isNativePreview = isImage || isPdf;
 
   useEffect(() => {
     setError(null);
-    setLoading(true);
+    setLoading(!isNativePreview);
+    if (isNativePreview) return;
+
     let cancelled = false;
     let instance: PreviewInstance | undefined;
 
     const loadPreview = async () => {
       try {
-        if (!document.getElementById(PREVIEW_CSS_ID)) {
-          const stylesheet = document.createElement('link');
-          stylesheet.id = PREVIEW_CSS_ID;
-          stylesheet.rel = 'stylesheet';
-          stylesheet.href = `https://cdn.jsdelivr.net/npm/@doc-preview/themes@${PREVIEW_VERSION}/doc-preview.css`;
-          stylesheet.onerror = () => setError('The document viewer styles could not be loaded. Please check your connection and retry.');
-          document.head.appendChild(stylesheet);
-        }
-
-        const jsModuleUrl = `https://esm.sh/@doc-preview/js@${PREVIEW_VERSION}`;
-        const previewModule = await import(/* @vite-ignore */ jsModuleUrl) as PreviewModule;
-        const extension = fileName.split('.').pop()?.toLowerCase() || '';
-        if (['doc', 'ppt', 'pptx'].includes(extension)) {
-          const officeModuleUrl = `https://esm.sh/@doc-preview/office@${PREVIEW_VERSION}`;
-          const officeModule = await import(/* @vite-ignore */ officeModuleUrl) as OfficeModule;
-          officeModule.registerOfficePreviewRenderers();
-        }
+        ensurePreviewStyles();
+        const previewPromise = loadPreviewModule();
+        const officePromise = ['doc', 'ppt', 'pptx'].includes(extension)
+          ? loadOfficeModule()
+          : null;
+        const [previewModule, officeModule] = await Promise.all([
+          previewPromise,
+          officePromise,
+        ]);
 
         if (cancelled || !hostRef.current) return;
+        officeModule?.registerOfficePreviewRenderers();
         instance = previewModule.createDocPreview(hostRef.current, {
           documents: [{ uri: url, fileName }],
           onPhaseChange: (event) => {
-            if (event.phase === 'ready' && !cancelled) setLoading(false);
-            if (event.phase === 'error' && !cancelled) {
+            if (cancelled) return;
+            if (event.phase === 'ready') setLoading(false);
+            if (event.phase === 'error') {
               setLoading(false);
               setError(event.message || 'This file could not be previewed in the browser.');
             }
@@ -83,7 +112,31 @@ export function NoteFilePreview({ url, fileName }: NoteFilePreviewProps) {
       cancelled = true;
       instance?.destroy?.();
     };
-  }, [fileName, url]);
+  }, [extension, fileName, isNativePreview, url]);
+
+  if (isImage) {
+    return (
+      <div className="flex h-full w-full items-center justify-center overflow-auto bg-neutral-100 p-3">
+        <img
+          src={url}
+          alt={fileName}
+          decoding="async"
+          className="max-h-full max-w-full object-contain"
+        />
+      </div>
+    );
+  }
+
+  if (isPdf) {
+    return (
+      <iframe
+        src={url}
+        title={`PDF preview: ${fileName}`}
+        className="h-full min-h-[420px] w-full border-0 bg-white"
+        onLoad={() => setLoading(false)}
+      />
+    );
+  }
 
   return (
     <div className="relative h-full w-full overflow-auto bg-white">
