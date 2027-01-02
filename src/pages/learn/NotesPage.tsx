@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -7,7 +7,6 @@ import {
   BookOpen,
   Check,
   Download,
-  Eye,
   Flag,
   Pencil,
   Plus,
@@ -126,10 +125,6 @@ export function NotesPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
-  const [docxPreviewNote, setDocxPreviewNote] = useState<Note | null>(null);
-  const [docxPreviewLoading, setDocxPreviewLoading] = useState(false);
-  const [docxPreviewError, setDocxPreviewError] = useState<string | null>(null);
-  const docxPreviewContainerRef = useRef<HTMLDivElement>(null);
   const [reportTarget, setReportTarget] = useState<{
     type: string;
     id: string;
@@ -557,114 +552,6 @@ export function NotesPage() {
       await loadNotes();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete note');
-    }
-  };
-
-  useEffect(() => {
-    if (!docxPreviewNote || !supabase) return;
-    const controller = new AbortController();
-    const container = docxPreviewContainerRef.current;
-    if (!container) return;
-
-    let active = true;
-    setDocxPreviewLoading(true);
-    setDocxPreviewError(null);
-    container.replaceChildren();
-
-    const renderDocument = async () => {
-      try {
-        const url = docxPreviewNote.file_provider === 'backblaze' || docxPreviewNote.file_path
-          ? (await getEducationalFileDownloadUrl('note', docxPreviewNote.id)).url
-          : docxPreviewNote.file_url;
-        if (!url || !isSafeHttpUrl(url)) {
-          throw new Error('The document preview link is unavailable or invalid.');
-        }
-
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Unable to load document (HTTP ${response.status}).`);
-        const documentData = await response.arrayBuffer();
-        if (!active) return;
-
-        // Load the renderer only for DOCX previews; it is not part of the app's startup bundle.
-        const rendererUrl = 'https://esm.sh/docx-preview@0.3.6';
-        const renderer = await import(/* @vite-ignore */ rendererUrl) as {
-          renderAsync: (
-            data: ArrayBuffer,
-            bodyContainer: HTMLElement,
-            styleContainer?: HTMLElement,
-            options?: Record<string, unknown>,
-          ) => Promise<void>;
-        };
-        if (!active || !docxPreviewContainerRef.current) return;
-        await renderer.renderAsync(documentData, docxPreviewContainerRef.current, undefined, {
-          className: 'backbench-docx-preview',
-          inWrapper: true,
-          ignoreWidth: false,
-          ignoreHeight: false,
-          breakPages: true,
-          renderHeaders: true,
-          renderFooters: true,
-        });
-      } catch (err) {
-        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
-        setDocxPreviewError(getErrorMessage(
-          err,
-          'Unable to preview this DOCX. Please use Download instead.',
-        ));
-      } finally {
-        if (active) setDocxPreviewLoading(false);
-      }
-    };
-
-    void renderDocument();
-    return () => {
-      active = false;
-      controller.abort();
-      container.replaceChildren();
-    };
-  }, [docxPreviewNote]);
-
-  const handlePreviewNote = async (note: Note) => {
-    if (!supabase) return;
-    setError(null);
-
-    const extension = (note.file_name || note.file_path || note.file_url || '')
-      .split(/[?#]/, 1)[0]
-      .split('.')
-      .pop()
-      ?.toLowerCase();
-    if (extension === 'docx') {
-      setDocxPreviewNote(note);
-      return;
-    }
-
-    // Open synchronously during the click so browsers do not block the tab
-    // while the authenticated URL is being issued.
-    const previewTab = window.open('about:blank', '_blank');
-    if (!previewTab) {
-      setError('Your browser blocked the preview tab. Allow pop-ups for Backbench and try again.');
-      return;
-    }
-    previewTab.opener = null;
-    previewTab.document.title = 'Opening file preview…';
-
-    try {
-      const url = note.file_provider === 'backblaze' || note.file_path
-        ? (await getEducationalFileDownloadUrl('note', note.id)).url
-        : note.file_url;
-      if (!url || !isSafeHttpUrl(url)) {
-        throw new Error('The file preview link is unavailable or invalid.');
-      }
-      const officeOrPdf = ['pdf', 'doc', 'ppt', 'pptx'].includes(extension || '');
-      // Google Docs Viewer renders document formats in-browser. The source URL
-      // is a short-lived, read-authorized URL; Google will fetch the document.
-      const viewerUrl = officeOrPdf
-        ? `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url)}`
-        : url;
-      previewTab.location.replace(viewerUrl);
-    } catch (err) {
-      previewTab.close();
-      setError(getErrorMessage(err, 'Unable to open this file.'));
     }
   };
 
@@ -1155,19 +1042,6 @@ export function NotesPage() {
                             </button>
                           </>
                         )}
-                        {isPreviewableNoteFile(note) &&
-                          (note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-3 text-xs"
-                            onClick={() => handlePreviewNote(note)}
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            View
-                          </Button>
-                        )}
                         {(note.file_provider === 'backblaze' || Boolean(note.file_path) || isSafeHttpUrl(note.file_url)) && (
                           <Button
                             type="button"
@@ -1389,50 +1263,6 @@ export function NotesPage() {
       </Dialog>
 
 
-
-      <Dialog
-        open={Boolean(docxPreviewNote)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDocxPreviewNote(null);
-            setDocxPreviewError(null);
-          }
-        }}
-      >
-        <DialogContent className="flex h-[92vh] max-h-[92vh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-3 overflow-hidden p-4 sm:p-6">
-          <DialogHeader className="shrink-0 pr-8">
-            <DialogTitle>{docxPreviewNote?.title || 'Document preview'}</DialogTitle>
-            <DialogDescription>
-              DOCX preview · Your document stays in Backbench.
-            </DialogDescription>
-          </DialogHeader>
-          {docxPreviewLoading && (
-            <div className="flex min-h-24 items-center justify-center text-sm text-neutral-500">
-              Loading document preview…
-            </div>
-          )}
-          {docxPreviewError && (
-            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {docxPreviewError}
-            </div>
-          )}
-          <div
-            ref={docxPreviewContainerRef}
-            className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-neutral-100 p-2 sm:p-4 [&_.docx-wrapper]:!bg-neutral-100 [&_.docx]:!shadow-md"
-          />
-          <DialogFooter className="shrink-0">
-            <Button type="button" variant="outline" onClick={() => setDocxPreviewNote(null)}>
-              Close
-            </Button>
-            {docxPreviewNote && (
-              <Button type="button" onClick={() => void handleDownloadNote(docxPreviewNote)}>
-                <Download className="h-4 w-4" />
-                Download DOCX
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <ReportDialog
         target={reportTarget}
