@@ -18,7 +18,7 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { useReferenceData } from '@/src/hooks/useReferenceData';
 import { verifyAndOpenDownload } from '@/src/lib/learningUtils';
 import { supabase } from '@/src/lib/supabase';
-import { deleteEducationalFile, getEducationalFileDownloadUrl, getEducationalFilePreview, uploadEducationalFile } from '@/src/lib/storage';
+import { deleteEducationalFile, getEducationalFileDownloadUrl, uploadEducationalFile } from '@/src/lib/storage';
 import { formatFileSize, formatShortDate, isSafeHttpUrl } from '@/src/lib/utils';
 import { noteSchema, validateLearningFile } from '@/src/lib/validators';
 import type { Note } from '@/src/types/database';
@@ -569,9 +569,14 @@ export function NotesPage() {
     setPreviewError(null);
     setPreviewLoading(true);
     try {
-      const file = await getEducationalFilePreview('note', note.id);
-      const objectUrl = URL.createObjectURL(file);
-      setPreviewUrl(objectUrl);
+      // Use a short-lived, permission-checked storage URL directly.
+      // PDFs can use native HTTP range requests instead of buffering the whole file
+      // through an Edge Function and a browser Blob first.
+      const { url } = await getEducationalFileDownloadUrl('note', note.id);
+      if (!url || !isSafeHttpUrl(url)) {
+        throw new Error('The file preview link is unavailable or invalid.');
+      }
+      setPreviewUrl(url);
     } catch (err) {
       setPreviewError(getErrorMessage(err, 'Unable to preview this file.'));
     } finally {
