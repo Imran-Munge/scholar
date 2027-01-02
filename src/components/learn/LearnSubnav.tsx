@@ -6,10 +6,6 @@ const LEARN_ROUTES = [
   { label: 'Notes', to: '/learn/notes', end: false },
   { label: 'Lectures / Sessions', to: '/learn/sessions', end: false },
   { label: 'Question Papers', to: '/learn/question-papers', end: false },
-  { label: 'Previous Year Papers', to: '/learn/previous-year-papers', end: false },
-  { label: 'Unit Papers', to: '/learn/unit-papers', end: false },
-  { label: 'Repeated Questions', to: '/learn/repeated-questions', end: false },
-  { label: 'Important Questions', to: '/learn/important-questions', end: false },
 ];
 
 export function LearnSubnav() {
