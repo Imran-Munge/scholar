@@ -24,7 +24,6 @@ import { noteSchema, validateLearningFile } from '@/src/lib/validators';
 import type { Note } from '@/src/types/database';
 import { AdSlot } from '@/src/components/ads/AdSlot';
 import { LearnSubnav } from '@/src/components/learn/LearnSubnav';
-import { NoteFilePreview } from '@/src/components/learn/NoteFilePreview';
 import { PaginationBar } from '@/src/components/learn/PaginationBar';
 import { ReportDialog } from '@/src/components/learn/ReportDialog';
 import { ResponsiveFilterBar } from '@/src/components/learn/ResponsiveFilterBar';
@@ -132,10 +131,6 @@ export function NotesPage() {
     id: string;
     title: string;
   } | null>(null);
-  const [previewNote, setPreviewNote] = useState<Note | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
 
   // Cascading filter lists
   const filterColleges = useMemo(
